@@ -24,6 +24,7 @@ public final class MainActivity extends Activity {
     private Relay relay;
     private WebView web;
     private WifiManager.WifiLock wifi;
+    private Gyro gyro;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -45,6 +46,7 @@ public final class MainActivity extends Activity {
             wifi = wm.createWifiLock(mode, "tapu:game");
             wifi.setReferenceCounted(false);
         }
+        gyro = new Gyro(this);
         open();
     }
 
@@ -65,6 +67,7 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(home); }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { v.destroy(); open(); return true; }
         });
+        web.addJavascriptInterface(gyro, "TapuGyro");
         setContentView(web);
         web.loadUrl(home + "#app=" + relay.key);
         web.requestFocus();
@@ -83,8 +86,8 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onWindowFocusChanged(boolean has) { super.onWindowFocusChanged(has); if (has && web != null) fullScreen(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); if (wifi != null) wifi.acquire(); }
-    @Override protected void onPause() { if (wifi != null && wifi.isHeld()) wifi.release(); if (web != null) web.onPause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); if (gyro != null) gyro.show(true); if (wifi != null) wifi.acquire(); }
+    @Override protected void onPause() { if (wifi != null && wifi.isHeld()) wifi.release(); if (gyro != null) gyro.show(false); if (web != null) web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { if (web != null) web.destroy(); if (relay != null) relay.stop(); super.onDestroy(); }
 
     /** Back closes what is open in the game first, and leaves the app only from the first screen. */

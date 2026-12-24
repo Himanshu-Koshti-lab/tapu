@@ -98,7 +98,7 @@ function begin(m) {
   g = { mode: m.mode, training: m.mode === 'training', path: m.path, roster: new Map(), ents: new Map(), marks: new Map(), off: null, tm: m.tm, storm: null, me: null, s: null, s0: null, err: { x: 0, y: 0, z: 0 }, pending: [], seq: 0, acc: 0,
     cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, foot: 0, over: null, n: 0 };
   if (g.training) { g.yaw = Math.PI; g.pitch = 0; }
-  setRoster(m.roster); m.loot.forEach(S.addLoot);
+  setRun(false); setRoster(m.roster); m.loot.forEach(S.addLoot);
   $('#lobby').hidden = true; $('#hud').hidden = false; $('#touch').hidden = !isTouch; $('#feed').replaceChildren(); $('#spect').hidden = true; document.body.classList.add('playing');
   banner(g.training ? 'Training ground: nothing here can hurt you' : isTouch ? 'Tap Jump to leave the balloon' : 'Press Space to leave the balloon', 4);
 }
@@ -172,15 +172,27 @@ function finish(m) {
 }
 
 // ---------------------------------------------------------------- input
-const keys = new Set(); let mouseFire = false, mouseAim = false, freeLook = false; const T = { x: 0, y: 0, fire: false, aim: false, jump: false };
+const keys = new Set(); let mouseFire = false, mouseAim = false, freeLook = false; const T = { x: 0, y: 0, fire: false, aim: false, jump: false, run: false };
 const locked = () => document.pointerLockElement === $('#view'), menuOpen = () => !$('#menu').hidden, busy = () => menuOpen() || !$('#result').hidden || !$('#bigmap').hidden;
 function lock() { if (isTouch) return; try { const p = $('#view').requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { $('#view').requestPointerLock()?.catch?.(() => { freeLook = true; }); } catch { freeLook = true; } }); } catch { freeLook = true; } }
 document.addEventListener('pointerlockchange', () => { if (locked()) { freeLook = false; $('#menu').hidden = true; } else { keys.clear(); mouseFire = mouseAim = false; if (g && !g.over && $('#bigmap').hidden) openMenu(); } });
-function openMenu() { $('#menu').hidden = false; $('#sens').value = sens; $('#vol').value = sfx.volume(); document.querySelectorAll('#gfx button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'low') === low)); $('#endmatch').textContent = g?.training ? 'Leave the training ground' : 'End match for everyone'; $('#quit').hidden = !app || !!engine; $('#gfxnote').textContent = engine ? 'Graphics (changes after this match)' : 'Graphics (reloads the page, keeps your place)'; }
+function openMenu() { $('#menu').hidden = false; $('#sens').value = sens; $('#gyro').hidden = !gyro; $('#gyrospeed').value = gyroSpeed; drawGyro(); $('#vol').value = sfx.volume(); document.querySelectorAll('#gfx button').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v === 'low') === low)); $('#endmatch').textContent = g?.training ? 'Leave the training ground' : 'End match for everyone'; $('#quit').hidden = !app || !!engine; $('#gfxnote').textContent = engine ? 'Graphics (changes after this match)' : 'Graphics (reloads the page, keeps your place)'; }
 $('#resume').onclick = () => { $('#menu').hidden = true; lock(); }; $('#sens').oninput = e => { sens = +e.target.value; store.tapuSens = sens; }; $('#vol').oninput = e => sfx.setVolume(+e.target.value);
 document.querySelectorAll('#gfx button').forEach(b => b.onclick = () => { store.tapuGfx = b.dataset.v; if (!engine || !g) return reload(); gfxLater = (b.dataset.v === 'low') !== low; document.querySelectorAll('#gfx button').forEach(x => x.setAttribute('aria-pressed', x === b)); }); // the host's page runs the match, so it must not reload during one
 $('#quit').onclick = () => quitRoom();
 $('#endmatch').onclick = $('#specend').onclick = $('#again').onclick = () => send({ t: 'stop' });
+// Turning the phone turns the view. Only the Android app offers the sensor (Gyro.java); laptops and browsers do without.
+const gyro = app && window.TapuGyro?.has() ? window.TapuGyro : null; let gyroMode = store.tapuGyro ?? 'on', gyroSpeed = +(store.tapuGyroSpeed ?? 2), gyroOn = false;
+const drawGyro = () => document.querySelectorAll('#gyromode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === gyroMode));
+document.querySelectorAll('#gyromode button').forEach(b => b.onclick = () => { gyroMode = store.tapuGyro = b.dataset.v; drawGyro(); });
+$('#gyrospeed').oninput = e => { gyroSpeed = +e.target.value; store.tapuGyroSpeed = gyroSpeed; };
+function gyroLook() {
+  if (!gyro) return; const want = gyroMode !== 'off' && !!g?.me?.al; if (want !== gyroOn) gyro.run(gyroOn = want); if (!want) return;
+  const [yaw, pitch] = gyro.take().split(' ').map(Number); if (busy() || (gyroMode === 'aim' && !T.aim)) return; // taken either way, so nothing piles up
+  const k = gyroSpeed * Math.tan(camera.fov * Math.PI / 360) / .7; g.yaw += yaw * k; g.pitch = clamp(g.pitch + pitch * k, -1.45, 1.45);
+}
+/** Sprint stays on until tapped again. With no thumb on the stick it runs straight ahead. */
+function setRun(on) { T.run = on; $('#tsprint').classList.toggle('on', on); if (on) { g.crouch = false; if (T.aim) { T.aim = false; $('#taim').classList.remove('on'); } } }
 function look(dx, dy, k = .0023) { if (!g) return; const z = Math.tan(camera.fov * Math.PI / 360) / .7, f = k * sens * z * (isTouch && g.foe ? .55 : 1); g.yaw -= dx * f; g.pitch = clamp(g.pitch - dy * f, -1.45, 1.45); }
 function nextSpec() { const on = [...g.ents.values()].filter(e => e.live && e.id !== myId), mates = on.filter(e => e.team === g.team), l = mates.length ? mates : on; if (l.length) g.spec = l[(l.findIndex(e => e.id === g.spec) + 1) % l.length].id; }
 $('#specnext').onclick = nextSpec;
@@ -208,19 +220,20 @@ if (isTouch) { // left thumb walks, right thumb looks; Fire also looks while hel
   let sid = null, lid = null, sx = 0, sy = 0, lx = 0, ly = 0; const st = $('#stick'), nub = st.firstElementChild, R = () => st.offsetWidth / 2, LK = .0052;
   const view = $('#view');
   view.addEventListener('pointerdown', e => { if (!g) return; if (g.me && !g.me.al) return nextSpec(); if (e.clientX < innerWidth * .42 && sid === null) { sid = e.pointerId; sx = e.clientX; sy = e.clientY; st.style.left = sx - R() + 'px'; st.style.bottom = innerHeight - sy - R() + 'px'; } else if (lid === null) { lid = e.pointerId; lx = e.clientX; ly = e.clientY; } view.setPointerCapture(e.pointerId); });
-  view.addEventListener('pointermove', e => { if (e.pointerId === sid) { let x = (e.clientX - sx) / R(), y = (e.clientY - sy) / R(); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } T.x = x; T.y = -y; nub.style.transform = `translate(${x * R() * .7}px,${y * R() * .7}px)`; } else if (e.pointerId === lid) { look(e.clientX - lx, e.clientY - ly, LK); lx = e.clientX; ly = e.clientY; } });
+  view.addEventListener('pointermove', e => { if (e.pointerId === sid) { let x = (e.clientX - sx) / R(), y = (e.clientY - sy) / R(); const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } T.x = x; T.y = -y; if (T.run && T.y < -.5) setRun(false); nub.style.transform = `translate(${x * R() * .7}px,${y * R() * .7}px)`; } else if (e.pointerId === lid) { look(e.clientX - lx, e.clientY - ly, LK); lx = e.clientX; ly = e.clientY; } });
   const up = e => { if (e.pointerId === sid) { sid = null; T.x = T.y = 0; nub.style.transform = ''; st.style.left = st.style.bottom = ''; } if (e.pointerId === lid) lid = null; }; view.addEventListener('pointerup', up); view.addEventListener('pointercancel', up);
-  document.querySelectorAll('#touch button').forEach(b => { const k = b.dataset.b; let px = 0, py = 0; b.addEventListener('pointerdown', e => { e.preventDefault(); sfx.unlock(); b.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; if (!g) return; if (k === 'fire') T.fire = true; if (k === 'jump') { T.jump = true; g.crouch = false; } if (k === 'aim') { T.aim = !T.aim; b.classList.toggle('on', T.aim); } if (k === 'crouch') g.crouch = !g.crouch; if (k === 'reload') press.r(); if (k === 'pick') press.f(); if (k === 'menu') openMenu(); }); b.addEventListener('pointermove', e => { if (k === 'fire' && T.fire) { look(e.clientX - px, e.clientY - py, LK); px = e.clientX; py = e.clientY; } }); const off = () => { if (k === 'fire') T.fire = false; if (k === 'jump') T.jump = false; }; b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); });
+  document.querySelectorAll('#touch button').forEach(b => { const k = b.dataset.b; let px = 0, py = 0; b.addEventListener('pointerdown', e => { e.preventDefault(); sfx.unlock(); b.setPointerCapture(e.pointerId); px = e.clientX; py = e.clientY; if (!g) return; if (k === 'fire') T.fire = true; if (k === 'jump') { T.jump = true; g.crouch = false; } if (k === 'aim') { T.aim = !T.aim; b.classList.toggle('on', T.aim); if (T.aim) setRun(false); } if (k === 'crouch') { g.crouch = !g.crouch; if (g.crouch) setRun(false); } if (k === 'sprint') setRun(!T.run); if (k === 'reload') press.r(); if (k === 'pick') press.f(); if (k === 'menu') openMenu(); }); b.addEventListener('pointermove', e => { if (k === 'fire' && T.fire) { look(e.clientX - px, e.clientY - py, LK); px = e.clientX; py = e.clientY; } }); const off = () => { if (k === 'fire') T.fire = false; if (k === 'jump') T.jump = false; }; b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); });
 }
 function buttons() {
-  let b = 0; if (busy()) return 0; const spr = isTouch ? T.y > .85 : keys.has('ShiftLeft') || keys.has('ShiftRight');
+  let b = 0; if (busy()) return 0; const spr = isTouch ? T.run || T.y > .85 : keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (keys.has('Space') || T.jump) { b |= BTN.JUMP; if (g.s?.mode === MODE.GROUND) g.crouch = false; } if (spr) { b |= BTN.SPRINT; if (moveZ() > .3 && !isTouch) g.crouch = false; }
   if (g.crouch) b |= BTN.CROUCH; if (mouseFire || T.fire) b |= BTN.FIRE; if (mouseAim || T.aim) b |= BTN.AIM; return b;
 }
-const down = (...c) => c.some(k => keys.has(k)), moveX = () => busy() ? 0 : isTouch && T.x ? T.x : (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0), moveZ = () => busy() ? 0 : isTouch && T.y ? T.y : (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
+const runWay = () => { const l = Math.hypot(T.x, T.y); return l > .15 ? { x: T.x / l, y: T.y / l } : { x: 0, y: 1 }; };
+const down = (...c) => c.some(k => keys.has(k)), moveX = () => busy() ? 0 : T.run ? runWay().x : isTouch && T.x ? T.x : (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0), moveZ = () => busy() ? 0 : T.run ? runWay().y : isTouch && T.y ? T.y : (down('KeyW', 'ArrowUp') ? 1 : 0) - (down('KeyS', 'ArrowDown') ? 1 : 0);
 
 function tick() { // one fixed step: send the input, move at once, fire at once
-  const me = g.me; if (!me?.al || g.over && g.over.team !== g.team) return;
+  const me = g.me; if (!me?.al || g.over && g.over.team !== g.team) { if (T.run) setRun(false); return; }
   const inp = { seq: ++g.seq, mx: moveX(), mz: moveZ(), yaw: g.yaw, pitch: g.pitch, b: buttons(), shot: 0 }, fire = inp.b & BTN.FIRE;
   const a = fire && g.aim ? g.aim.p : undefined; g.pending.push(inp); if (g.pending.length > 60) g.pending.shift();
   send({ t: 'i', q: inp.seq, x: inp.mx, z: inp.mz, w: +inp.yaw.toFixed(4), p: +inp.pitch.toFixed(4), b: inp.b, a, r: +(renderTime()).toFixed(4) }); inp.yaw = +inp.yaw.toFixed(4);
@@ -259,7 +272,7 @@ const text = (n, t) => { if (n._t !== t) { n._t = t; n.textContent = t; } }, tim
 
 let last = 0, hudT = 0, idle = 0; const pos = { x: 0, y: 0, z: 0 };
 function frame(ms) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; S.pace(dt);
+  requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; S.pace(dt); gyroLook();
   if (!g || !g.s) { idle += dt * .05; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.cos(idle) * 215, 62, Math.sin(idle) * 215); camera.lookAt(0, 4, 0); S.update(dt, { x: 0, y: 0, z: 0, storm: null, wet: false }); S.render(); return; }
   g.acc = Math.min(g.acc + dt, .2); while (g.acc >= TICK) { g.acc -= TICK; tick(); }
   const me = g.me, alive = me.al, k = g.acc / TICK, t = renderTime(), dec = Math.exp(-12 * dt);
