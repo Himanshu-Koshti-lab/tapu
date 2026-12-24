@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Tapu</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud" hidden>
+  <div id="scope"></div>
+  <div id="hurtglow"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="marks"></div>
+  <div id="labels"></div>
+  <canvas id="compass" width="840" height="60"></canvas>
+  <div id="zone"></div>
+  <div id="banner"></div>
+  <div id="topright">
+    <canvas id="mini" width="400" height="400"></canvas>
+    <div id="counts"><span id="alive"></span><span id="kills"></span></div>
+    <div id="feed"></div>
+  </div>
+  <div id="mates"></div>
+  <div id="prompt"></div>
+  <div id="busy"><span></span><div><i></i></div></div>
+  <div id="vitals">
+    <div id="vest"><i></i></div>
+    <div id="hp"><i></i><b></b></div>
+  </div>
+  <div id="kit">
+    <button id="heal" class="item"><b></b><span>Heal</span><kbd>H</kbd></button>
+    <button id="bomb" class="item"><b></b><span>Patakha</span><kbd>G</kbd></button>
+    <button id="g0" class="gun"></button>
+    <button id="g1" class="gun"></button>
+  </div>
+  <div id="spect" hidden><strong></strong><span></span><button id="specnext">Next player</button><button id="specend" class="main">End match</button></div>
+  <div id="touch" hidden>
+    <div id="stick"><i></i></div>
+    <button data-b="fire" id="tfire">Fire</button><button data-b="aim" id="taim">Aim</button><button data-b="jump" id="tjump">Jump</button>
+    <button data-b="crouch" id="tcrouch">Crouch</button><button data-b="reload" id="treload">Reload</button><button data-b="pick" id="tpick">Take</button><button data-b="menu" id="tmenu">Menu</button>
+  </div>
+</div>
+
+<div id="bigmap" hidden><canvas width="1024" height="1024"></canvas><p>Click the map to mark a spot for your team. Press M to close.</p></div>
+<div id="table" hidden></div>
+
+<main id="lobby">
+  <section id="card">
+    <h1>Tapu</h1>
+    <p class="tag">Drop by kite. Outlast the monsoon. Be the last one on the island.</p>
+    <form id="join">
+      <label>Your name<input id="name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Player"></label>
+      <div class="field"><span>Outfit</span><div id="outfits"></div></div>
+      <button id="play" class="main" type="submit">Join the island</button>
+    </form>
+    <div id="room" hidden>
+      <div class="field"><span>Outfit</span><div id="outfits2"></div></div>
+      <div id="setup">
+        <div class="field"><span>Teams</span><div class="pills" data-opt="mode"><button data-v="solo">Solo</button><button data-v="duo">Duo</button><button data-v="squad">Squad</button></div></div>
+        <div class="field"><span>Bots</span><div class="pills" data-opt="skill"><button data-v="easy">Easy</button><button data-v="normal">Normal</button><button data-v="hard">Hard</button></div></div>
+        <label class="field"><span>Players in the match, bots included: <b id="totaln"></b></span><input id="total" type="range" min="2" max="24"></label>
+        <button id="start" class="main">Start match</button>
+        <button id="train">Training ground</button>
+      </div>
+      <p id="waiting"></p>
+    </div>
+    <p id="status" role="status"></p>
+  </section>
+  <section id="near" hidden>
+    <h2>Games on your Wi-Fi</h2>
+    <div id="games"></div>
+    <p id="nearnote">Looking… When a friend taps Play on their phone, their game shows up here.</p>
+  </section>
+  <section id="friends" hidden>
+    <h2>In the room</h2><ul id="people"></ul>
+    <h2>Join from another device</h2>
+    <p>Connect it to the same Wi-Fi or hotspot, then open Tapu there, or scan this.</p>
+    <img id="qr" alt="Code with the address to join"><div id="urls"></div>
+  </section>
+</main>
+
+<div id="menu" hidden>
+  <section>
+    <h2>Menu (the match keeps going)</h2>
+    <button id="resume" class="main">Back to the game</button>
+    <label class="field"><span>Look speed</span><input id="sens" type="range" min=".2" max="3" step=".05"></label>
+    <label class="field"><span>Volume</span><input id="vol" type="range" min="0" max="1" step=".05"></label>
+    <div class="field"><span id="gfxnote">Graphics (reloads the page, keeps your place)</span><div class="pills" id="gfx"><button data-v="high">High</button><button data-v="low">Low</button></div></div>
+    <table id="keys"><tr><td><kbd>W A S D</kbd></td><td>Move</td><td><kbd>Shift</kbd></td><td>Sprint</td></tr><tr><td><kbd>Space</kbd></td><td>Jump, leave the balloon</td><td><kbd>C</kbd></td><td>Crouch</td></tr><tr><td><kbd>Mouse</kbd></td><td>Left fires, right aims</td><td><kbd>R</kbd></td><td>Reload</td></tr><tr><td><kbd>1 2 3</kbd> <kbd>Q</kbd></td><td>Guns, fists, swap</td><td><kbd>F</kbd></td><td>Take a gun</td></tr><tr><td><kbd>H</kbd></td><td>Chai or thali</td><td><kbd>G</kbd></td><td>Throw patakha</td></tr><tr><td><kbd>M</kbd></td><td>Map</td><td><kbd>Tab</kbd></td><td>Scores</td></tr></table>
+    <button id="endmatch">End match for everyone</button><button id="quit" hidden>Leave this game</button>
+  </section>
+</div>
+<div id="result" hidden><section><h1></h1><p></p><div id="rtable"></div><button id="again" class="main">Back to the lobby</button></section></div>
+<div id="turn">Turn your phone sideways to play</div>
+
+<script src="/three.min.js"></script>
+<script type="module" src="/client.js"></script>
+</body>
+</html>

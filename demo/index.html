@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Tapu: bot match demo</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#12303a;font:600 15px/1.35 system-ui,sans-serif;color:#fff6e2}
+canvas{display:block;width:100vw;height:100vh}.hud{position:fixed;text-shadow:0 1px 3px #0009;pointer-events:none}
+#title{left:24px;top:18px}#title b{display:block;font-size:34px;letter-spacing:.16em;font-weight:900;color:#ffc14d}
+#right{right:24px;top:20px;text-align:right}#alive{font-size:26px;font-weight:900}#feed{margin-top:10px;font-size:14px}#feed div{background:#0c2027b3;border-radius:6px;padding:4px 10px;margin:4px 0 0 auto;width:fit-content}
+#who{left:24px;bottom:22px;background:#0c2027b3;border-radius:10px;padding:10px 16px;min-width:250px}#name{font-size:20px;font-weight:900}#bar{height:8px;border-radius:4px;background:#fff3;margin:7px 0 6px;overflow:hidden}#hp{height:100%;background:#ffc14d}
+#help{right:24px;bottom:22px;background:#0c2027b3;border-radius:10px;padding:10px 16px;font-size:14px;text-align:right}
+</style></head><body><canvas id="c"></canvas>
+<div class="hud" id="title"><b>TAPU</b>Demo: 20 bots, live match</div>
+<div class="hud" id="right"><div id="alive"></div><div id="storm"></div><div id="feed"></div></div>
+<div class="hud" id="who"><div id="name"></div><div id="bar"><div id="hp"></div></div><div id="info"></div></div>
+<div class="hud" id="help">Space or click: next player<br>Drag: turn the camera &nbsp; Wheel: zoom<br>F: fly over the island &nbsp; N: new match</div>
+<script src="/public/three.min.js"></script>
+<script type="module">
+import { buildWorld } from '/shared/world.js';
+import { TICK, MODE, GUNS, GUN_IDS } from '/shared/data.js';
+import { buildNav } from '/server/nav.js';
+import { Match } from '/server/match.js';
+import { createScene } from '/public/scene.js';
+import * as sfx from '/public/audio.js';
+const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
+const world = buildWorld(), nav = buildNav(world), S = createScene($('c'), world, false), { camera } = S;
+let m, view = [], cur = null, fly = q.has('fly'), orbit = 0, tilt = .22, zoom = 1, ended = 0, acc = 0, camYaw = 0;
+const look = new THREE.Vector3(), want = new THREE.Vector3(); let snap = true;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+function fresh(seed) {
+  view.forEach(v => v.body.dispose()); S.clearLoot(); $('feed').innerHTML = '';
+  m = new Match({ world, nav, humans: [], mode: 'solo', total: 20, skill: 'normal', seed });
+  view = m.players.map(p => ({ p, body: S.makePerson(p.id, p.outfit), a: null, b: null })); cur = view[0]; ended = 0; snap = true; keep(); keep();
+}
+const keep = () => view.forEach(v => { v.a = v.b; const s = v.p.s; v.b = { x: s.x, y: s.y, z: s.z, yaw: v.p.yaw, pitch: v.p.pitch }; v.a ??= v.b; });
+const next = () => { const on = view.filter(v => v.p.alive); cur = on[(on.indexOf(cur) + 1) % on.length] ?? cur; orbit = 0; snap = true; fly = false; };
+const name = id => m.players.find(p => p.id === id)?.name;
+function events(quiet) {
+  for (const e of m.ev.splice(0)) {
+    if (e[0] === 'loot') S.addLoot(e[1]); else if (e[0] === 'took') S.removeLoot(e[1]);
+    else if (quiet) continue;
+    else if (e[0] === 'shot') {
+      const [, id, g, x, y, z, ends] = e, d = Math.hypot(x - camera.position.x, z - camera.position.z), v = view.find(v => v.p.id === id), o = new THREE.Vector3(x, y, z);
+      if (d < 160) { v.body.muzzle(o); S.fx.flash(o.x, o.y, o.z); }
+      for (let i = 0; i < ends.length; i += 4) { S.fx.tracer(o.x, o.y, o.z, ends[i], ends[i + 1], ends[i + 2]); if (ends[i + 3] === 2) S.fx.gulal(ends[i], ends[i + 1], ends[i + 2]); else if (ends[i + 3]) S.fx.dust(ends[i], ends[i + 1], ends[i + 2]); }
+      sfx.shot(GUN_IDS[g], d);
+    } else if (e[0] === 'boom') { S.fx.boom(e[1], e[2], e[3]); sfx.boom(Math.hypot(e[1] - camera.position.x, e[3] - camera.position.z)); }
+    else if (e[0] === 'punch') view.find(v => v.p.id === e[1])?.body.punch();
+    else if (e[0] === 'kill') {
+      S.fx.fall(e[6], e[7], e[8]); const d = document.createElement('div'); d.textContent = e[1] ? `${name(e[1])} took out ${name(e[2])} (${e[3]})` : `${name(e[2])} was lost to the ${e[3] === 'storm' ? 'monsoon' : 'fall'}`;
+      $('feed').prepend(d); setTimeout(() => d.remove(), 6000);
+      if (cur.p.id === e[2]) setTimeout(() => { if (!cur.p.alive) { const k = view.find(v => v.p.id === e[1] && v.p.alive); if (k) { cur = k; orbit = 0; snap = true; } else next(); } }, 1400);
+    }
+  }
+  for (const p of m.players) p.pe.length = 0;
+}
+fresh(+(q.get('seed') ?? Math.random() * 1e6 | 0));
+for (const until = +(q.get('t') ?? 0); m.time < until && !m.over;) { m.update(); events(true); keep(); }
+if (!cur.p.alive) next(); if (q.has('fight')) cur = view.find(v => v.p.alive && v.p.ai.target) ?? cur;
+
+const e = {};
+function frame(ms) {
+  const dt = Math.min(.1, (ms - (frame.last ?? ms)) / 1000); frame.last = ms; acc += dt;
+  while (acc >= TICK) { acc -= TICK; if (!m.over) m.update(); else if (!ended) { ended = ms; const w = m.standings()[0]; $('alive').textContent = `${w.name} wins with ${w.kills} eliminations`; } events(); keep(); }
+  if (ended && ms - ended > 7000) fresh(Math.random() * 1e6 | 0);
+  const k = acc / TICK, at = {};
+  for (const v of view) {
+    const { p, a, b, body } = v; body.root.visible = p.alive && p.s.mode !== MODE.ABOARD; const o = v === cur ? at : e;
+    o.x = a.x + (b.x - a.x) * k; o.y = a.y + (b.y - a.y) * k; o.z = a.z + (b.z - a.z) * k; o.yaw = a.yaw + wrap(b.yaw - a.yaw) * k; o.pitch = b.pitch; if (!body.root.visible) continue;
+    const f = -Math.sin(p.yaw) * p.s.vx - Math.cos(p.yaw) * p.s.vz;
+    body.pose(dt, Object.assign(o, { crouch: p.s.crouch, mode: p.s.mode, gun: p.guns[p.slot]?.id ?? '', speed: Math.hypot(p.s.vx, p.s.vz), fwd: f, ground: p.s.ground, aim: p.b & 16, healing: p.healing, reload: p.reload }));
+  }
+  const bt = m.time + acc; S.balloon.visible = bt < 30; S.balloon.position.set(m.path.x + m.path.vx * bt, m.path.y, m.path.z + m.path.vz * bt);
+  const air = cur.p.s.mode, dist = (air === MODE.ABOARD ? 34 : air === MODE.GROUND ? 4.6 : 9) * zoom;
+  if (fly) { const t = ms / 1000 * .07 + orbit; camera.position.set(Math.cos(t) * 235 * zoom, 95 * zoom, Math.sin(t) * 235 * zoom); camera.lookAt(0, 0, 0); }
+  else {
+    camYaw = snap ? at.yaw : camYaw + wrap(at.yaw - camYaw) * (1 - Math.exp(-3.5 * dt)); const y = camYaw + orbit, up = air === MODE.ABOARD ? 6 : 1.7;
+    look.set(at.x + Math.cos(y) * .5, at.y + up, at.z - Math.sin(y) * .5); const c = Math.cos(tilt), dx = Math.sin(y) * c, dy = Math.sin(tilt), dz = Math.cos(y) * c;
+    const d = Math.max(.7, Math.min(dist, world.ray(look.x, look.y, look.z, dx, dy, dz, dist + .3) - .3)); want.set(look.x + dx * d, look.y + dy * d, look.z + dz * d); camera.position.copy(want); camera.lookAt(look); snap = false;
+  }
+  const wet = !fly && m.fog(at) && air === MODE.GROUND; S.setBombs(m.bombs.map(b => [b.id, b.x, b.y, b.z])); S.update(dt, { x: fly ? 0 : at.x, y: at.y ?? 0, z: fly ? 0 : at.z, storm: m.storm, wet }); sfx.ambience(wet ? 1 : 0, air === MODE.FALL ? 1 : air === MODE.KITE ? .4 : 0); S.render();
+  if (!ended) $('alive').textContent = `${m.players.filter(p => p.alive).length} alive`; $('storm').textContent = m.storm.moving ? 'The monsoon is closing in' : `Monsoon moves in ${Math.ceil(m.storm.left)}s`;
+  const p = cur.p, g = p.guns[p.slot]; $('name').textContent = fly ? 'Island view' : p.name; $('hp').style.width = p.hp + '%'; $('info').textContent = fly ? 'Space or click: follow a player' : air !== MODE.GROUND ? ['Riding the balloon', 'Falling', 'Gliding in by kite'][air] : `${g ? GUNS[g.id].name + ' ' + g.mag : 'No gun yet'}, ${p.kills} eliminated`;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+let drag = 0, moved = 0;
+addEventListener('pointerdown', e => { sfx.unlock(); drag = 1; moved = 0; }); addEventListener('pointerup', () => { if (drag && moved < 5) next(); drag = 0; });
+addEventListener('pointermove', e => { if (drag) { moved += Math.abs(e.movementX) + Math.abs(e.movementY); orbit -= e.movementX * .005; tilt = Math.max(-.3, Math.min(1.3, tilt + e.movementY * .004)); } });
+addEventListener('wheel', e => { zoom = Math.max(.4, Math.min(3, zoom * (e.deltaY > 0 ? 1.1 : .9))); });
+addEventListener('keydown', e => { sfx.unlock(); if (e.code === 'Space') next(); if (e.key === 'f') { fly = !fly; snap = true; } if (e.key === 'n') fresh(Math.random() * 1e6 | 0); });
+window.demo = { get m() { return m; }, S };
+</script></body></html>
