@@ -40,7 +40,7 @@
   </div>
   <div id="spect" hidden><strong></strong><span></span><button id="specnext">Next player</button><button id="specend" class="main">End match</button></div>
   <div id="touch" hidden>
-    <div id="stick"><i></i></div>
+    <div id="stick"><i></i></div><button data-b="sprint" id="tsprint">Sprint</button>
     <button data-b="fire" id="tfire">Fire</button><button data-b="aim" id="taim">Aim</button><button data-b="jump" id="tjump">Jump</button>
     <button data-b="crouch" id="tcrouch">Crouch</button><button data-b="reload" id="treload">Reload</button><button data-b="pick" id="tpick">Take</button><button data-b="menu" id="tmenu">Menu</button>
   </div>
@@ -89,6 +89,10 @@
     <h2>Menu (the match keeps going)</h2>
     <button id="resume" class="main">Back to the game</button>
     <label class="field"><span>Look speed</span><input id="sens" type="range" min=".2" max="3" step=".05"></label>
+    <div id="gyro" hidden>
+      <div class="field"><span>Turn the phone to look around</span><div class="pills" id="gyromode"><button data-v="off">Off</button><button data-v="aim">Only when aiming</button><button data-v="on">Always</button></div></div>
+      <label class="field"><span>Turning speed</span><input id="gyrospeed" type="range" min=".5" max="6" step=".1"></label>
+    </div>
     <label class="field"><span>Volume</span><input id="vol" type="range" min="0" max="1" step=".05"></label>
     <div class="field"><span id="gfxnote">Graphics (reloads the page, keeps your place)</span><div class="pills" id="gfx"><button data-v="high">High</button><button data-v="low">Low</button></div></div>
     <table id="keys"><tr><td><kbd>W A S D</kbd></td><td>Move</td><td><kbd>Shift</kbd></td><td>Sprint</td></tr><tr><td><kbd>Space</kbd></td><td>Jump, leave the balloon</td><td><kbd>C</kbd></td><td>Crouch</td></tr><tr><td><kbd>Mouse</kbd></td><td>Left fires, right aims</td><td><kbd>R</kbd></td><td>Reload</td></tr><tr><td><kbd>1 2 3</kbd> <kbd>Q</kbd></td><td>Guns, fists, swap</td><td><kbd>F</kbd></td><td>Take a gun</td></tr><tr><td><kbd>H</kbd></td><td>Chai or thali</td><td><kbd>G</kbd></td><td>Throw patakha</td></tr><tr><td><kbd>M</kbd></td><td>Map</td><td><kbd>Tab</kbd></td><td>Scores</td></tr></table>

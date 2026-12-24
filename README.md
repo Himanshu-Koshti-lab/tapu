@@ -33,7 +33,7 @@ The app needs no laptop. **Play on this phone** runs the match on the phone itse
 
 | Host from your phone | Play with touch controls |
 | --- | --- |
-| ![The lobby on a phone, with team and bot options and a code for friends to scan](docs/screenshots/phone-lobby.webp) | ![Gliding down on a kite, with the on-screen stick and buttons](docs/screenshots/phone-kite.webp) |
+| ![The lobby on a phone, with team and bot options and a code for friends to scan](docs/screenshots/phone-lobby.webp) | ![Sprinting on the training ground, with the on-screen stick and buttons](docs/screenshots/phone-controls.webp) |
 
 `android/tapu.keystore` and `android/keystore.pass` sign the app. Keep a private copy: without them an installed app cannot be updated.
 
@@ -51,7 +51,7 @@ To try it in the emulator, start it with `-no-snapshot`. A broken snapshot once 
 | G | Throw a patakha | M | Map, click to mark a spot |
 | Tab | Scores | Esc | Menu and settings |
 
-Ammo, vests, healing and a first gun are picked up by walking over them. Phones get on-screen controls.
+Ammo, vests, healing and a first gun are picked up by walking over them. Phones get on-screen controls. **Sprint** keeps running until you tap it again, aim, crouch or pull the stick back. In the Android app you also look around by turning the phone; the menu has its speed, and can limit it to aiming or switch it off.
 
 ## Code
 
