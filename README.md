@@ -1,6 +1,6 @@
 # Tapu
 
-An offline battle royale for one Wi-Fi network. One computer hosts, everyone else joins from a browser on a laptop or phone, and bots fill the empty places. No internet, accounts or installs on the other devices.
+An offline battle royale for one Wi-Fi network. A laptop or an Android phone hosts, everyone else joins from the app or a browser, and bots fill the empty places. No internet or accounts, and nothing to install to join from a browser.
 
 You ride a balloon over the island, glide down on a kite, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
 
