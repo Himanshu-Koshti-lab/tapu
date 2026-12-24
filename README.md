@@ -1,8 +1,16 @@
 # Tapu
 
-An offline battle royale for one Wi-Fi network. One computer hosts, everyone else joins from a browser on a laptop or phone, and bots fill the empty places. No internet, accounts or installs on the other devices.
+An offline battle royale for one Wi-Fi network. A laptop or an Android phone hosts, everyone else joins from the app or a browser, and bots fill the empty places. No internet or accounts, and nothing to install to join from a browser.
 
 You ride a balloon over the island, glide down on a kite, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
+
+![A player with a rifle between two houses, with trees and a Ferris wheel ahead](docs/screenshots/town.webp)
+
+| Ride in by balloon | Drop where you like |
+| --- | --- |
+| ![A striped hot air balloon coming in over the island](docs/screenshots/balloon.webp) | ![Falling towards the old fort in the middle of the island](docs/screenshots/drop.webp) |
+| **Practise in the training ground** | **Watch the monsoon close in** |
+| ![Aiming at a moving target on the training ground](docs/screenshots/training.webp) | ![The island map with its named places and the safe circle](docs/screenshots/map.webp) |
 
 ## Play
 
@@ -22,6 +30,10 @@ If other devices cannot connect, the host's firewall is probably blocking the po
     ./android/build.sh      # makes android/tapu-<version>.apk, needs the Android SDK and Java 17 or newer
 
 The app needs no laptop. **Play on this phone** runs the match on the phone itself, alone with bots or with friends on the same Wi-Fi or on the phone's hotspot. Friends with the app see the game under "Games on your Wi-Fi"; anyone else scans the code and plays in a browser. Games hosted on a laptop show up in the app too. If the hosting phone leaves, its match ends.
+
+| Host from your phone | Play with touch controls |
+| --- | --- |
+| ![The lobby on a phone, with team and bot options and a code for friends to scan](docs/screenshots/phone-lobby.webp) | ![Gliding down on a kite, with the on-screen stick and buttons](docs/screenshots/phone-kite.webp) |
 
 `android/tapu.keystore` and `android/keystore.pass` sign the app. Keep a private copy: without them an installed app cannot be updated.
 
