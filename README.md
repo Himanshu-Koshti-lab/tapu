@@ -4,9 +4,9 @@ An offline battle royale for one Wi-Fi network. A laptop or an Android phone hos
 
 You ride a balloon over the island, glide down on a kite, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
 
-[![Watch the one-minute demo](docs/demo.webp)](docs/demo.mp4)
+**Watch the video** (61 seconds, with sound):
 
-*One-minute demo, with sound: click to play.*
+[![Watch the one-minute demo](docs/demo.webp)](docs/demo.mp4)
 
 ![A player with a rifle between two houses, with trees and a Ferris wheel ahead](docs/screenshots/town.webp)
 
