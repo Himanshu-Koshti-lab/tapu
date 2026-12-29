@@ -209,12 +209,25 @@ export function createScene(canvas, world, low) {
     if (d.t === 'flag') { add([[cyl(.08, .1, 12), 0xe9e2d2, [0, 6.5, 0]], [ball(.2), 0xf2a11f, [0, 12.6, 0]]]); const f = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.9, 14, 1).translate(1.6, 0, 0), new THREE.MeshLambertMaterial({ color: 0xf2a11f, side: THREE.DoubleSide })); f.position.y = 11.3; f.castShadow = true; G.add(f); const p = f.geometry.attributes.position; spin.push(t => { for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 2.2 - t * 5) * .13 * p.getX(i)); p.needsUpdate = true; }); }
   }
 
-  // ---- the balloon everyone arrives in
-  const balloon = new THREE.Group(); {
-    const pr = [[0, 0], [1.1, .3], [3, 3], [5.6, 7], [6.6, 11], [6, 14.6], [3.8, 17], [0, 18]].map(([x, y]) => new THREE.Vector2(x, y)), curve = new THREE.SplineCurve(pr).getPoints(22), g = new THREE.LatheGeometry(curve, 24).toNonIndexed(), p = g.attributes.position, col = []; g.computeVertexNormals();
-    for (let i = 0; i < p.count; i += 3) { const a = Math.atan2(p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2), p.getX(i) + p.getX(i + 1) + p.getX(i + 2)), y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, k = C(y > 9 && y < 12 ? 0xf6efdd : [0xf2a11f, 0xc0432b, 0x12808f][Math.floor((a + 3.1416) / 6.2832 * 12 + .001) % 3]); for (let j = 0; j < 3; j++) col.push(k.r, k.g, k.b); }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); const env = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); env.position.y = 5;
-    const parts = [[box(3, 1.1, 3), 0x9a6b3f, [0, .5, 0]], [box(3.2, .15, 3.2), 0x6d4526, [0, 1.1, 0]]]; for (const [x, z] of [[-1.4, -1.4], [1.4, -1.4], [-1.4, 1.4], [1.4, 1.4]]) parts.push(limb([x, 1, z], [x * .75, 5.5, z * .75], .03, 0x57483a)); balloon.add(env, new THREE.Mesh(merge(parts), solid)); balloon.visible = false; scene.add(balloon);
+  // ---- the plane everyone arrives in; its nose points along -z, and the riders sit just under the cabin floor
+  const plane = new THREE.Group(); {
+    const DARK = 0x22323c, CREAM = 0xf6efdd, GOLD = 0xf2a11f, RED = 0xc0432b, TEAL = 0x12808f, model = new THREE.Group(); model.position.y = 3.6;
+    const cabin = new THREE.LatheGeometry([[0, -8.6], [.35, -8.5], [.7, -6.8], [1.2, -4.4], [1.5, -2], [1.55, 0], [1.55, 3.4], [1.4, 4.7], [1, 5.9], [.5, 6.7], [0, 6.9]].map(([x, y]) => new THREE.Vector2(x, y)), 20).rotateX(-Math.PI / 2).toNonIndexed(), p = cabin.attributes.position, col = [];
+    for (let i = 0; i < p.count; i += 3) { const y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3, z = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3, k = C(z < -4.7 && z > -5.9 && y > .3 ? DARK : z < -5.9 ? RED : y < -.55 ? TEAL : y < -.1 ? GOLD : CREAM); for (let j = 0; j < 3; j++) col.push(k.r, k.g, k.b); }
+    for (let i = 0; i < p.count; i++) if (p.getZ(i) > 1.5) p.setY(i, p.getY(i) + (p.getZ(i) - 1.5) ** 2 * .022); // the tail sweeps up
+    cabin.computeVertexNormals(); cabin.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const slab = (pts, h) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(q => new THREE.Vector2(...q))), { depth: h, bevelEnabled: false }).translate(0, 0, -h / 2), flat = [Math.PI / 2, 0, 0];
+    const parts = [[slab([[-7.6, -1.75], [7.6, -1.75], [7.6, .15], [0, .85], [-7.6, .15]], .26), GOLD, [0, 1.6, 0], flat], [slab([[-3.4, 6.6], [0, 6], [3.4, 6.6], [3.4, 7.7], [-3.4, 7.7]], .16), GOLD, [0, 1.25, 0], flat], [slab([[-4.9, 1], [-7.6, 1.3], [-8.5, 4.1], [-7.3, 4.1]], .2), RED, [0, 0, 0], [0, Math.PI / 2, 0]], [slab([[-7.45, 2.6], [-8.05, 2.7], [-8.5, 4.1], [-7.3, 4.1]], .24), CREAM, [0, 0, 0], [0, Math.PI / 2, 0]]];
+    for (const s of [-1, 1]) {
+      parts.push([slab([[7.6 * s, -1.75], [9.9 * s, -1.4], [9.9 * s, -.25], [7.6 * s, .15]], .26), RED, [0, 1.6, 0], flat], limb([1.2 * s, -.7, -.7], [4.9 * s, 1.5, -.7], .07, CREAM), [box(.1, 1.75, 1.15), DARK, [1.52 * s, .05, 1.5]]);
+      for (let i = 0; i < 4; i++) parts.push([box(.1, .5, .5), DARK, [1.5 * s, .42, -3.2 + i * 1.05]]);
+      parts.push([cyl(.55, .42, 2.6, 12), RED, [3.7 * s, 1.45, -1.6], [-Math.PI / 2, 0, 0]], [new THREE.ConeGeometry(.28, .5, 10), CREAM, [3.7 * s, 1.45, -3.2], [-Math.PI / 2, 0, 0]]);
+      parts.push(limb([.9 * s, -1.1, -1.2], [1.6 * s, -1.95, -1.2], .08, DARK), [cyl(.42, .42, .28, 12), DARK, [1.7 * s, -2, -1.2], [0, 0, Math.PI / 2]]);
+      const prop = new THREE.Group(), disc = new THREE.Mesh(new THREE.CircleGeometry(1.75, 28), new THREE.MeshBasicMaterial({ color: CREAM, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide })); prop.position.set(3.7 * s, 1.45, -3.08);
+      prop.add(disc, new THREE.Mesh(merge([0, 1, 2].map(i => [box(.2, 1.7, .05).translate(0, .85, 0), DARK, [0, 0, 0], [0, .3, i * 2.0944]])), solid)); model.add(prop); spin.push(t => { prop.rotation.z = t * 34 * s; });
+    }
+    model.add(new THREE.Mesh(cabin, solid), new THREE.Mesh(merge(parts), solid)); spin.push(t => { model.rotation.z = Math.sin(t * .8) * .035; model.position.y = 3.6 + Math.sin(t * 1.1) * .15; });
+    plane.add(model); plane.visible = false; scene.add(plane);
   }
 
   // ---- the monsoon wall and the rain inside it
@@ -237,6 +250,14 @@ export function createScene(canvas, world, low) {
     : o.head === 'cap' ? [[new THREE.SphereGeometry(.158, 12, 6, 0, 6.3, 0, 1.5), o.trim, [0, 1.65, 0]], [box(.17, .02, .14), o.trim, [0, 1.67, -.19], [-.1, 0, 0]]]
       : o.head === 'bun' ? [[ball(.155), 0x1d1512, [0, 1.665, .025], [0, 0, 0], [1.02, 1, 1]], [ball(.075), 0x1d1512, [0, 1.74, .15]], [new THREE.TorusGeometry(.06, .015, 5, 10), o.trim, [0, 1.72, .11], [.6, 0, 0]]]
         : [[ball(.158), 0x1d1512, [0, 1.67, .025], [0, 0, 0], [1.03, .98, 1.02]], [box(.2, .05, .06), 0x1d1512, [0, 1.75, -.1], [.3, 0, 0]]];
+  // A round parachute: GORES panels in two colours, each bulging between its seams, with cords from the seams to the hands.
+  const GORES = 12, cordM = new THREE.LineBasicMaterial({ color: 0xf6efdd }), rim = (a, th, bulge) => { const r = 2.5 * Math.sin(th) * (1 + bulge * .05); return [Math.cos(a) * r, 4.5 + 2.1 * Math.cos(th) + bulge * .16 * Math.max(0, th - .9) * 2, Math.sin(a) * r]; };
+  function canopy(c1, c2) {
+    const pos = [], col = [], TH = [.13, .45, .8, 1.15, 1.45];
+    for (let i = 0; i < GORES * 2; i++) for (let j = 0; j < 4; j++) { const a = i / GORES * Math.PI, b = (i + 1) / GORES * Math.PI, u = i % 2, v = 1 - u, A = rim(a, TH[j], u), B = rim(b, TH[j], v), D = rim(a, TH[j + 1], u), E = rim(b, TH[j + 1], v), k = C((i >> 1) % 2 ? c2 : c1); pos.push(...A, ...B, ...D, ...B, ...E, ...D); for (let n = 0; n < 6; n++) col.push(k.r, k.g, k.b); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
+  }
+  const cords = () => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: GORES }, (_, i) => { const e = rim(i / GORES * 2 * Math.PI, 1.45, 0); return [...e, e[0] < 0 ? -.27 : .27, 1.93, 0]; }).flat(), 3));
   function makePerson(id, outfit) {
     const o = OUTFITS[outfit % OUTFITS.length], skin = SKINS[id % 4], key = `${outfit}-${id % 4}-`;
     const M = k => cast(new THREE.Mesh(cached(key + k, PARTS[k]), solid));
@@ -250,24 +271,22 @@ export function createScene(canvas, world, low) {
     const hold = M('hold'), gun = cast(new THREE.Mesh(gunGeo('chidiya'), solid)); gun.position.set(.12, -.1, -.34); arms.add(hold, gun);
     const free = [-1, 1].map(s => { const a = M('arm'); a.position.set(s * .245, 0, 0); arms.add(a); return a; });
     const legs = [-1, 1].map(s => { const g = new THREE.Group(), k = new THREE.Group(); g.position.set(s * .1, .92, 0); k.position.y = -.42; k.add(M('shin')); g.add(M('thigh'), k); root.add(g); return { g, k }; });
-    const kite = new THREE.Group(); kite.visible = false; root.add(kite); {
-      const s = new THREE.Shape(); s.moveTo(0, 1.7); s.lineTo(1.75, 0); s.lineTo(0, -1.7); s.lineTo(-1.75, 0); const kg = cached('k' + outfit, () => merge([[new THREE.ShapeGeometry(s), o.shirt], [new THREE.CircleGeometry(.55, 20), o.trim, [0, 0, .01]], limb([0, 1.7, 0], [0, -1.7, 0], .02, 0x57432c), limb([-1.75, 0, 0], [0, .35, .02], .02, 0x57432c), limb([0, .35, .02], [1.75, 0, 0], .02, 0x57432c), ...[0, 1, 2, 3, 4].map(i => [box(.22, .12, .01), i % 2 ? o.trim : o.shirt, [Math.sin(i) * .1, -1.95 - i * .3, 0], [0, 0, i % 2 ? .4 : -.4]])]));
-      const k = new THREE.Mesh(kg, leafy); k.rotation.x = -1.15; k.position.set(0, 3.3, -.3); kite.add(k); const l = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([.25, 1.95, 0, 1.4, 3.3, -.2, -.25, 1.95, 0, -1.4, 3.3, -.2, .25, 1.95, 0, 0, 3.95, -1.6, -.25, 1.95, 0, 0, 3.95, -1.6], 3)), new THREE.LineBasicMaterial({ color: 0xf6efdd })); kite.add(l);
-    }
+    const chute = new THREE.Group(); chute.visible = false; root.add(chute); chute.add(new THREE.Mesh(cached('p' + outfit, () => canopy(o.shirt, o.trim)), leafy), new THREE.LineSegments(cached('cords', cords), cordM));
     scene.add(root);
-    let phase = 0, crouch = 0, gid = '', punch = 0, lean = 0;
+    let phase = 0, crouch = 0, gid = '', punch = 0, lean = 0, open = 0;
     return {
       root, get phase() { return phase; }, punch() { punch = 1; }, muzzle: out => gun.localToWorld(out.set(0, .06, gid === 'garud' ? -1.2 : gid === 'chidiya' ? -.3 : -.85)),
       dispose() { scene.remove(root); },
       pose(dt, e) { // e: x y z yaw pitch crouch mode gun(id or '') speed fwd ground aim healing reload
         root.position.set(e.x, e.y, e.z); root.rotation.y = e.yaw; crouch += ((e.crouch ? 1 : 0) - crouch) * (1 - Math.exp(-14 * dt)); punch = Math.max(0, punch - dt * 4);
-        const air = e.mode === MODE.FALL || e.mode === MODE.KITE, drop = crouch * .5; phase += dt * e.speed * (e.crouch ? 2.9 : 2.05) * (e.fwd < -.2 ? -1 : 1);
+        const air = e.mode === MODE.FALL || e.mode === MODE.CHUTE, drop = crouch * .5; phase += dt * e.speed * (e.crouch ? 2.9 : 2.05) * (e.fwd < -.2 ? -1 : 1);
         const run = Math.min(1, e.speed / 5), sw = Math.sin(phase) * (.25 + run * .55) * Math.min(1, e.speed); lean += ((e.mode === MODE.FALL ? 1.25 : run * .14) - lean) * (1 - Math.exp(-6 * dt));
-        root.rotation.x = 0; up.rotation.x = -lean - crouch * .22; up.position.set(0, -drop + Math.abs(Math.cos(phase)) * .045 * run, crouch * .1);
-        legs.forEach((l, i) => { const s = i ? sw : -sw; l.g.position.y = .92 - drop; if (air) { l.g.rotation.x = e.mode === MODE.KITE ? .5 + i * .25 : -1.3; l.k.rotation.x = -.7; } else if (!e.ground) { l.g.rotation.x = .7 - i * .5; l.k.rotation.x = -1; } else { l.g.rotation.x = s + crouch * 1.05; l.k.rotation.x = -Math.max(0, -Math.cos(phase + (i ? 0 : Math.PI))) * run * 1.05 - crouch * 1.8 - (.05); } });
-        const g = air || e.healing ? '' : e.gun; if (g !== gid) { gid = g; if (g) gun.geometry = gunGeo(g); } gun.visible = hold.visible = !!g; free.forEach((a, i) => { a.visible = !g; const s = i ? 1 : -1; if (e.mode === MODE.KITE) a.rotation.set(2.95, 0, s * .12); else if (e.mode === MODE.FALL) a.rotation.set(.3, 0, s * 1.2); else if (e.healing) a.rotation.set(1.9 + Math.sin(performance.now() / 160) * .12, 0, -s * .35); else a.rotation.set((i ? -sw : sw) * 1.1 + punch * (i ? 1.7 : .4), 0, s * .09); });
+        root.rotation.x = 0; const tip = Math.max(0, lean - .14); // free fall tips the body over at the hips, where the legs are
+        up.rotation.x = -lean - crouch * .22; up.position.set(0, -drop + Math.abs(Math.cos(phase)) * .045 * run + .92 * (1 - Math.cos(tip)), crouch * .1 + .92 * Math.sin(tip));
+        legs.forEach((l, i) => { const s = i ? sw : -sw; l.g.position.y = .92 - drop; if (air) { l.g.rotation.x = e.mode === MODE.CHUTE ? .5 + i * .25 : -1.3; l.k.rotation.x = -.7; } else if (!e.ground) { l.g.rotation.x = .7 - i * .5; l.k.rotation.x = -1; } else { l.g.rotation.x = s + crouch * 1.05; l.k.rotation.x = -Math.max(0, -Math.cos(phase + (i ? 0 : Math.PI))) * run * 1.05 - crouch * 1.8 - (.05); } });
+        const g = air || e.healing ? '' : e.gun; if (g !== gid) { gid = g; if (g) gun.geometry = gunGeo(g); } gun.visible = hold.visible = !!g; free.forEach((a, i) => { a.visible = !g; const s = i ? 1 : -1; if (e.mode === MODE.CHUTE) a.rotation.set(2.95, 0, s * .12); else if (e.mode === MODE.FALL) a.rotation.set(.3, 0, s * 1.2); else if (e.healing) a.rotation.set(1.9 + Math.sin(performance.now() / 160) * .12, 0, -s * .35); else a.rotation.set((i ? -sw : sw) * 1.1 + punch * (i ? 1.7 : .4), 0, s * .09); });
         arms.rotation.x = g ? e.pitch * .9 + lean + crouch * .22 - (e.reload ? .5 + Math.sin(performance.now() / 110) * .08 : 0) - (run > .85 && !e.aim ? .28 : 0) : 0; arms.position.z = punch * -.08;
-        kite.visible = e.mode === MODE.KITE; if (kite.visible) kite.rotation.z = Math.sin(performance.now() / 500 + e.x) * .06;
+        chute.visible = e.mode === MODE.CHUTE; open = chute.visible ? Math.min(1, open + dt * 2) : 0; if (chute.visible) { const w = 1 - .8 * (1 - open) ** 3; chute.scale.set(w, 1, w); chute.rotation.z = Math.sin(performance.now() / 700 + id) * .06; }
       },
     };
   }
@@ -326,7 +345,7 @@ export function createScene(canvas, world, low) {
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); puffs.material.uniforms.px.value = h * renderer.getPixelRatio() * .7; }
   addEventListener('resize', resize); resize();
-  return { THREE, renderer, scene, camera, balloon, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, render: () => renderer.render(scene, camera) };
+  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, render: () => renderer.render(scene, camera) };
 }
 
 // The island drawn from above, for the minimap and the full map.

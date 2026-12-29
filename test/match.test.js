@@ -28,7 +28,7 @@ test('bot matches always end with one team standing', () => {
     assert.ok(new Set(m.players.filter(p => p.alive).map(p => p.team)).size <= 1);
   }
 });
-test('an idle player is put out of the balloon, lands alive and is caught by the storm', () => {
+test('an idle player is put out of the plane, lands alive and is caught by the storm', () => {
   const m = new Match({ world, nav, humans: [{ id: 1, name: 'A', outfit: 0 }, { id: 2, name: 'B', outfit: 1 }], total: 2, seed: 3 }), p = m.players[0];
   while (p.s.mode !== MODE.GROUND && m.time < 60) m.update();
   assert.equal(p.s.mode, MODE.GROUND); assert.equal(p.hp, 100);

@@ -1,5 +1,5 @@
 // Every sound is synthesized; there are no audio files.
-let ac, out, noiseBuf, rainGain, windGain, vol = +(localStorage.tapuVol ?? .7);
+let ac, out, noiseBuf, rainGain, windGain, engineGain, vol = +(localStorage.tapuVol ?? .7);
 export function unlock() {
   if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -9,10 +9,13 @@ export function unlock() {
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   const bed = (type, f, q) => { const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true; const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(out); s.start(); return g; };
   rainGain = bed('highpass', 1400, .3); windGain = bed('bandpass', 420, .7);
+  // The plane: two slightly detuned engines, chopped by the propellers.
+  engineGain = ac.createGain(); engineGain.gain.value = 0; const low = ac.createBiquadFilter(), chop = ac.createGain(), lfo = ac.createOscillator(), depth = ac.createGain(); low.frequency.value = 340; chop.gain.value = .75; depth.gain.value = .25; lfo.frequency.value = 17; lfo.connect(depth).connect(chop.gain); lfo.start();
+  for (const f of [68, 71.5, 137]) { const s = ac.createOscillator(); s.type = 'sawtooth'; s.frequency.value = f; s.connect(low); s.start(); } low.connect(chop).connect(engineGain).connect(out);
 }
 export const setVolume = v => { vol = v; localStorage.tapuVol = v; if (out) out.gain.value = v; };
 export const volume = () => vol;
-export function ambience(rain, wind) { if (!ac) return; rainGain.gain.setTargetAtTime(rain * .16, ac.currentTime, .3); windGain.gain.setTargetAtTime(wind * .5, ac.currentTime, .2); }
+export function ambience(rain, wind, engine = 0) { if (!ac) return; rainGain.gain.setTargetAtTime(rain * .16, ac.currentTime, .3); windGain.gain.setTargetAtTime(wind * .5, ac.currentTime, .2); engineGain.gain.setTargetAtTime(engine * .09, ac.currentTime, .25); }
 
 const at = (gain, pan, delay = 0) => { const t = ac.currentTime + delay, g = ac.createGain(); let n = g; if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-.85, Math.min(.85, pan)); g.connect(p); n = p; } n.connect(out); return { t, g, gain }; };
 function burst(o, { f = 1000, f2 = f, type = 'lowpass', q = .8, a = 1, d = .2 }) {

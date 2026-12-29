@@ -2,7 +2,7 @@
 
 An offline battle royale for one Wi-Fi network. A laptop or an Android phone hosts, everyone else joins from the app or a browser, and bots fill the empty places. No internet or accounts, and nothing to install to join from a browser.
 
-You ride a balloon over the island, glide down on a kite, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
+You fly over the island in an aeroplane, come down by parachute, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
 
 **Watch the video** (61 seconds, with sound):
 
@@ -10,9 +10,9 @@ https://github.com/user-attachments/assets/577e69ff-358f-4883-a251-6d1b3bd332d9
 
 ![A player with a rifle between two houses, with trees and a Ferris wheel ahead](docs/screenshots/town.webp)
 
-| Ride in by balloon | Drop where you like |
+| Fly in by aeroplane | Drop where you like |
 | --- | --- |
-| ![A striped hot air balloon coming in over the island](docs/screenshots/balloon.webp) | ![Falling towards the old fort in the middle of the island](docs/screenshots/drop.webp) |
+| ![A small yellow and red propeller plane coming in over the island](docs/screenshots/plane.webp) | ![Coming down by parachute towards the old fort in the middle of the island](docs/screenshots/drop.webp) |
 | **Practise in the training ground** | **Watch the monsoon close in** |
 | ![Aiming at a moving target on the training ground](docs/screenshots/training.webp) | ![The island map with its named places and the safe circle](docs/screenshots/map.webp) |
 
@@ -48,7 +48,7 @@ To try it in the emulator, start it with `-no-snapshot`. A broken snapshot once 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
 | W A S D | Move | Shift | Sprint |
-| Space | Jump, leave the balloon | C | Crouch |
+| Space | Jump, leave the plane | C | Crouch |
 | Left mouse | Fire | Right mouse | Aim |
 | 1 2 3, Q, wheel | Change gun | R | Reload |
 | F | Swap for the gun at your feet | H | Chai (+30) or thali (full health) |
