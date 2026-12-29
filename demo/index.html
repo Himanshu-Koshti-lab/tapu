@@ -16,14 +16,16 @@ canvas{display:block;width:100vw;height:100vh}.hud{position:fixed;text-shadow:0 
 <script type="module">
 import { buildWorld } from '/shared/world.js';
 import { TICK, MODE, GUNS, GUN_IDS } from '/shared/data.js';
+import { eyeHeight } from '/shared/physics.js';
+import { follow, ease } from '/shared/camera.js';
 import { buildNav } from '/server/nav.js';
 import { Match } from '/server/match.js';
 import { createScene } from '/public/scene.js';
 import * as sfx from '/public/audio.js';
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const world = buildWorld(), nav = buildNav(world), S = createScene($('c'), world, false), { camera } = S;
-let m, view = [], cur = null, fly = q.has('fly'), orbit = 0, tilt = .22, zoom = 1, ended = 0, acc = 0, camYaw = 0;
-const look = new THREE.Vector3(), want = new THREE.Vector3(); let snap = true;
+let m, view = [], cur = null, fly = q.has('fly'), orbit = 0, tilt = .22, zoom = 1, ended = 0, acc = 0, camYaw = 0, camBack = 30;
+let snap = true;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 function fresh(seed) {
@@ -46,7 +48,7 @@ function events(quiet) {
     } else if (e[0] === 'boom') { S.fx.boom(e[1], e[2], e[3]); sfx.boom(Math.hypot(e[1] - camera.position.x, e[3] - camera.position.z)); }
     else if (e[0] === 'punch') view.find(v => v.p.id === e[1])?.body.punch();
     else if (e[0] === 'kill') {
-      S.fx.fall(e[6], e[7], e[8]); const d = document.createElement('div'); d.textContent = e[1] ? `${name(e[1])} took out ${name(e[2])} (${e[3]})` : `${name(e[2])} was lost to the ${e[3] === 'storm' ? 'monsoon' : 'fall'}`;
+      S.fx.fall(e[6], e[7], e[8]); const d = document.createElement('div'); d.textContent = e[1] ? `${name(e[1])} took out ${name(e[2])} (${e[3]})` : `${name(e[2])} was lost to ${{ storm: 'the monsoon', fall: 'the fall' }[e[3]] ?? 'their own patakha'}`;
       $('feed').prepend(d); setTimeout(() => d.remove(), 6000);
       if (cur.p.id === e[2]) setTimeout(() => { if (!cur.p.alive) { const k = view.find(v => v.p.id === e[1] && v.p.alive); if (k) { cur = k; orbit = 0; snap = true; } else next(); } }, 1400);
     }
@@ -73,9 +75,9 @@ function frame(ms) {
   const air = cur.p.s.mode, dist = (air === MODE.ABOARD ? 34 : air === MODE.GROUND ? 4.6 : 9) * zoom;
   if (fly) { const t = ms / 1000 * .07 + orbit; camera.position.set(Math.cos(t) * 235 * zoom, 95 * zoom, Math.sin(t) * 235 * zoom); camera.lookAt(0, 0, 0); }
   else {
-    camYaw = snap ? at.yaw : camYaw + wrap(at.yaw - camYaw) * (1 - Math.exp(-3.5 * dt)); const y = camYaw + orbit, up = air === MODE.ABOARD ? 6 : 1.7;
-    look.set(at.x + Math.cos(y) * .5, at.y + up, at.z - Math.sin(y) * .5); const c = Math.cos(tilt), dx = Math.sin(y) * c, dy = Math.sin(tilt), dz = Math.cos(y) * c;
-    const d = Math.max(.7, Math.min(dist, world.ray(look.x, look.y, look.z, dx, dy, dz, dist + .3) - .3)); want.set(look.x + dx * d, look.y + dy * d, look.z + dz * d); camera.position.copy(want); camera.lookAt(look); snap = false;
+    camYaw = snap ? at.yaw : camYaw + wrap(at.yaw - camYaw) * (1 - Math.exp(-3.5 * dt)); const y = camYaw + orbit, up = air === MODE.ABOARD ? 4.4 : .12;
+    const eye = eyeHeight(cur.p.s), v = follow(world, at.x, at.y + eye, at.z, y, -tilt, .5, up, dist); camBack = snap ? v.dist : ease(camBack, v.dist, dt);
+    camera.position.set(v.x - v.f[0] * camBack, v.y - v.f[1] * camBack, v.z - v.f[2] * camBack); camera.rotation.set(-tilt, y, 0, 'YXZ'); if (camBack < .75) cur.body.root.visible = false; snap = false;
   }
   const wet = !fly && m.fog(at) && air === MODE.GROUND; S.setBombs(m.bombs.map(b => [b.id, b.x, b.y, b.z])); S.update(dt, { x: fly ? 0 : at.x, y: at.y ?? 0, z: fly ? 0 : at.z, storm: m.storm, wet }); sfx.ambience(wet ? 1 : 0, air === MODE.FALL ? 1 : air === MODE.CHUTE ? .4 : 0); S.render();
   if (!ended) $('alive').textContent = `${m.players.filter(p => p.alive).length} alive`; $('storm').textContent = m.storm.moving ? 'The monsoon is closing in' : `Monsoon moves in ${Math.ceil(m.storm.left)}s`;
@@ -88,5 +90,5 @@ addEventListener('pointerdown', e => { sfx.unlock(); drag = 1; moved = 0; }); ad
 addEventListener('pointermove', e => { if (drag) { moved += Math.abs(e.movementX) + Math.abs(e.movementY); orbit -= e.movementX * .005; tilt = Math.max(-.3, Math.min(1.3, tilt + e.movementY * .004)); } });
 addEventListener('wheel', e => { zoom = Math.max(.4, Math.min(3, zoom * (e.deltaY > 0 ? 1.1 : .9))); });
 addEventListener('keydown', e => { sfx.unlock(); if (e.code === 'Space') next(); if (e.key === 'f') { fly = !fly; snap = true; } if (e.key === 'n') fresh(Math.random() * 1e6 | 0); });
-window.demo = { get m() { return m; }, S };
+window.demo = { get m() { return m; }, get cur() { return cur; }, S };
 </script></body></html>

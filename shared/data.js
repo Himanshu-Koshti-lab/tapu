@@ -1,5 +1,5 @@
 // Numbers both the server and the browser need. Fire times are in ticks.
-export const PROTO = 2; // raise when the messages or the map change, so old apps say so instead of misbehaving
+export const PROTO = 3; // raise when the messages or the map change, so old apps say so instead of misbehaving
 export const TICK = 1 / 30;
 export const BTN = { JUMP: 1, SPRINT: 2, CROUCH: 4, FIRE: 8, AIM: 16 };
 export const MODE = { ABOARD: 0, FALL: 1, CHUTE: 2, GROUND: 3 };

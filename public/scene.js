@@ -1,6 +1,7 @@
 // Everything you see: the island, people, guns, loot and effects, all built in code.
-import { HALF, SIZE, SEGS, CELL, PLACES, mulberry, noise } from '/shared/world.js';
+import { HALF, SIZE, SEGS, CELL, PLACES, TALL, mulberry, noise } from '/shared/world.js';
 import { GUN_IDS, OUTFITS, MODE } from '/shared/data.js';
+import { NEAR } from '/shared/camera.js';
 const { THREE } = window;
 const V3 = THREE.Vector3, C = h => new THREE.Color(h), M4 = THREE.Matrix4;
 const rnd = mulberry(7);
@@ -61,7 +62,7 @@ export function createScene(canvas, world, low) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.25 : 2)); renderer.shadowMap.enabled = !low; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, 1, .12, 1100);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, 1, NEAR, 1100);
   const DAY = C(0xbfd9dd), WET = C(0x5d7480), fog = scene.fog = new THREE.Fog(DAY.clone(), 90, low ? 380 : 560);
   scene.add(new THREE.HemisphereLight(0xd6ecff, 0x9a8a62, 1.7));
   const sun = new THREE.DirectionalLight(0xffe2b0, 3.1), SUN = new V3(.55, .72, .42).normalize(); sun.castShadow = !low;
@@ -134,10 +135,30 @@ export function createScene(canvas, world, low) {
   // ---- buildings: every box, plus trim nobody can bump into, in chunks
   {
     const extra = [], add = (x0, y0, z0, x1, y1, z1, c, kind = 'wood') => extra.push({ x0: Math.min(x0, x1), y0, z0: Math.min(z0, z1), x1: Math.max(x0, x1), y1, z1: Math.max(z0, z1), c, kind });
+    const CREAM = 0xf3ead8, WASH = [0xd8432f, 0xf2a11f, 0x12808f, 0xd12f72, 0xf6efdd, 0x4e6ed1];
+    const tallTrim = (h, b, hw, hd, dado, shut) => {
+      const top = h.floors * TALL.H;
+      for (const s of [-1, 1]) for (const t of [-1, 1]) b(s * hw - .16, 0, t * hd - .16, s * hw + .16, top - TALL.slab, t * hd + .16, CREAM, 'plaster'); // corner pillars
+      b(-hw - .03, 0, -hd - .03, -.95, .7, -hd, dado, 'plaster'); b(.95, 0, -hd - .03, hw + .03, .7, -hd, dado, 'plaster'); b(-hw - .03, 0, hd, hw + .03, .7, hd + .03, dado, 'plaster');
+      for (const s of [-1, 1]) b(s * hw, 0, -hd, s * (hw + .03), .7, hd, dado, 'plaster');
+      for (let n = 0; n < h.floors; n++) {
+        const Y = n * TALL.H, sill = Y + .9, lo = Y + 1, hi = Y + 2.4;
+        for (const s of [-1, 1]) b(s * .85, Y, -hd - .06, s, Y + 2.45, -hd + .27, CREAM); b(-1, Y + 2.35, -hd - .06, 1, Y + 2.48, -hd + .27, CREAM);
+        for (const c of [-3.2, 3.2]) { for (const s of [-1, 1]) b(c + s * .72, lo, -hd - .07, c + s * 1.35, hi, -hd - .01, shut); b(c - .8, sill, -hd - .14, c + .8, lo, -hd + .02, CREAM); }
+        for (const c of [-3.4, 3.4]) { for (const s of [-1, 1]) b(c + s * .87, lo, hd + .01, c + s * 1.55, hi, hd + .07, shut); b(c - .95, sill, hd - .02, c + .95, lo, hd + .14, CREAM); }
+        for (const c of [-2.3, 2.3]) { for (const s of [-1, 1]) b(-hw - .07, lo, c + s * .87, -hw - .01, hi, c + s * 1.4, shut); b(-hw - .14, sill, c - .95, -hw + .02, lo, c + .95, CREAM); }
+        for (const c of [-3.65, 3.5]) b(hw - .02, sill, c - .7, hw + .14, lo, c + .7, CREAM);
+        if (!n) continue;
+        b(-2.45, Y + .95, -hd - 1.55, 2.45, Y + 1.02, -hd - 1.33, CREAM); // the balcony's top rail, with washing over it
+        for (let i = 0; i < 3; i++) { const x = -1.9 + i * 1.35 + (h.x + n * 5 + i) % 3 * .12, w = .55 + (n + i) % 2 * .25; b(x, Y + .3 + (i + n) % 3 * .1, -hd - 1.57, x + w, Y + 1.04, -hd - 1.51, WASH[(h.x + n * 2 + i & 63) % 6], 'cloth'); }
+      }
+      b(-hw - .3, top + .95, -hd - .3, hw + .3, top + 1.02, -hd, CREAM, 'plaster'); b(-hw - .3, top + .95, hd, hw + .3, top + 1.02, hd + .3, CREAM, 'plaster'); for (const s of [-1, 1]) b(s * hw, top + .95, -hd, s * (hw + .3), top + 1.02, hd, CREAM, 'plaster');
+    };
     for (const h of world.houses) {
       const p = (x, z) => h.rot === 0 ? [x, z] : h.rot === 1 ? [-z, x] : h.rot === 2 ? [-x, -z] : [z, -x], hw = h.w / 2, hd = h.d / 2, y = h.y;
       const b = (x0, y0, z0, x1, y1, z1, c, k) => { const [a, d] = p(x0, z0), [e, f] = p(x1, z1); add(h.x + a, y + y0, h.z + d, h.x + e, y + y1, h.z + f, c, k); };
       const dado = C(h.c).multiplyScalar(.5).getHex(), shut = [0x2f6f78, 0x8a3b2a, 0x3f7d4a, 0x40548a][(h.x * 7 + h.z * 3 & 0x7fffffff) % 4];
+      if (h.floors) { tallTrim(h, b, hw, hd, dado, shut); continue; }
       b(-hw - .03, 0, -hd - .03, -.95, .7, -hd, dado, 'plaster'); b(.95, 0, -hd - .03, hw + .03, .7, -hd, dado, 'plaster'); b(-hw - .03, 0, hd, hw + .03, .7, hd + .03, dado, 'plaster'); b(-hw - .03, 0, -hd, -hw, .7, hd, dado, 'plaster');
       b(-1, 0, -hd - .06, -.85, 2.45, -hd + .27, 0xf3ead8); b(.85, 0, -hd - .06, 1, 2.45, -hd + .27, 0xf3ead8); b(-1, 2.35, -hd - .06, 1, 2.48, -hd + .27, 0xf3ead8);
       const win = (c) => { for (const s of [-1, 1]) b(c + s * .87, 1, -hd - .07, c + s * 1.62, 2.4, -hd - .01, shut); b(c - .95, .9, -hd - .14, c + .95, 1, -hd + .02, 0xf3ead8); };
@@ -359,6 +380,6 @@ export function drawMap(world, S = 1024) {
   g.putImageData(im, 0, 0); const px = v => (v + HALF) / k;
   for (const t of world.cyls) { if (t.kind === 'none') continue; g.fillStyle = t.kind === 'rock' ? '#8f8878' : '#4f7a38'; g.beginPath(); g.arc(px(t.x), px(t.z), t.kind === 'rock' ? t.r / k : 1.5 / k, 0, 7); g.fill(); }
   for (const b of world.boxes) { if (b.kind === 'hedge') g.fillStyle = '#47752f'; else if (b.kind === 'stone' || b.kind === 'wood') g.fillStyle = '#8d6b4e'; else g.fillStyle = '#f4ecdc'; g.fillRect(px(b.x0), px(b.z0), (b.x1 - b.x0) / k, (b.z1 - b.z0) / k); }
-  for (const h of world.houses) { const [w, d] = h.rot % 2 ? [h.d, h.w] : [h.w, h.d]; g.fillStyle = '#f4ecdc'; g.strokeStyle = '#7a4a30'; g.lineWidth = 2; g.fillRect(px(h.x - w / 2), px(h.z - d / 2), w / k, d / k); g.strokeRect(px(h.x - w / 2), px(h.z - d / 2), w / k, d / k); }
+  for (const h of world.houses) { const [w, d] = h.rot % 2 ? [h.d, h.w] : [h.w, h.d]; g.fillStyle = h.floors ? '#ffc98a' : '#f4ecdc'; g.strokeStyle = '#7a4a30'; g.lineWidth = h.floors ? 4 : 2; g.fillRect(px(h.x - w / 2), px(h.z - d / 2), w / k, d / k); g.strokeRect(px(h.x - w / 2), px(h.z - d / 2), w / k, d / k); }
   return c;
 }

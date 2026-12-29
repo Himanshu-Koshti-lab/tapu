@@ -1,6 +1,7 @@
 // Bots play through the same inputs a person sends: move, look, buttons, aim point.
 import { BTN, GUNS, MODE, TICK } from '../shared/data.js';
 import { eyeHeight } from '../shared/physics.js';
+import { TALL } from '../shared/world.js';
 
 export const SKILL = {
   easy: { react: [.8, 1.5], err: .105, settle: 1.1, see: 62, burst: .45, hold: .7 },
@@ -55,7 +56,7 @@ export function botInput(m, p) {
       if (w < bd) { bd = w; best = q; }
     }
     if (best && best !== ai.target) { ai.react = m.time + sk.react[0] + rnd() * (sk.react[1] - sk.react[0]); ai.track = 0; }
-    if (best) { ai.seen = m.time; ai.last = { x: best.s.x, z: best.s.z }; }
+    if (best) { ai.seen = m.time; ai.last = { x: best.s.x, z: best.s.z, y: best.s.y }; }
     ai.sees = !!best;
     if (best) ai.target = best; else if (ai.target && (m.time - ai.seen > 3.5 || !ai.target.alive)) ai.target = null;
   }
@@ -89,7 +90,7 @@ export function botInput(m, p) {
       if (p.hp < 35 && d > 15 && p.bombs && !ai.threw) { ai.threw = 1; m.throwBomb(p, { x: q.s.x, y: q.s.y + 3 + d * .12, z: q.s.z }); }
     } else {
       if (p.bombs && d > 9 && d < 28 && m.time - ai.seen > .8 && m.time - ai.bombT > 6 && rnd() < .04) { ai.bombT = m.time; m.throwBomb(p, { x: q.s.x, y: q.s.y + 3 + d * .12, z: q.s.z }); }
-      walk(m, p, ai.last.x, ai.last.z, inp, false);
+      walk(m, p, ai.last.x, ai.last.z, inp, false, ai.last.y);
     }
     if (gun && !gun.mag && !p.reload) m.reload(p);
     return inp;
@@ -105,7 +106,7 @@ export function botInput(m, p) {
   const st = m.storm, toNext = Math.hypot(s.x - st.nx, s.z - st.nz) - st.nr * .8;
   const urgent = outside || (toNext > 0 && (st.moving || st.left < toNext / 5 + 8));
   if (urgent && ai.why !== 'zone') { ai.goal = null; }
-  if (ai.goal && (Math.hypot(ai.goal.x - s.x, ai.goal.z - s.z) < 1.3 || m.time > ai.goalT || (ai.goal.loot && !m.loot.has(ai.goal.loot)))) {
+  if (ai.goal && (Math.hypot(ai.goal.x - s.x, ai.goal.z - s.z) < 1.3 && !(Math.abs(ai.goal.y - s.y) > 1.8) || m.time > ai.goalT || (ai.goal.loot && !m.loot.has(ai.goal.loot)))) {
     if (ai.goal.loot) ai.skip.add(ai.goal.loot);
     ai.goal = null;
   }
@@ -115,11 +116,11 @@ export function botInput(m, p) {
     else {
       let bs = armed ? 48 : 130;
       for (const l of m.loot.values()) {
-        const d = Math.hypot(l.x - s.x, l.z - s.z);
+        const d = Math.hypot(l.x - s.x, l.z - s.z) + Math.max(0, Math.abs(l.y - s.y) - 2) * 3; // stairs cost time
         if (d > 130 || ai.skip.has(l.id)) continue;
         if (Math.hypot(l.x - st.nx, l.z - st.nz) > st.nr && st.phase > 0) continue;
         const v = worth(p, l); if (!v) continue;
-        const sc = d / v; if (sc < bs) { bs = sc; g = { x: l.x, z: l.z, loot: l.id }; }
+        const sc = d / v; if (sc < bs) { bs = sc; g = { x: l.x, z: l.z, y: l.y, loot: l.id }; }
       }
       ai.why = g ? 'loot' : 'roam';
       if (!g && ai.heard && armed && m.time - ai.heard.t < 6 && rnd() < .5) g = { x: ai.heard.x, z: ai.heard.z };
@@ -132,7 +133,7 @@ export function botInput(m, p) {
     }
     ai.goal = g; ai.goalT = m.time + 45; ai.path = null;
   }
-  walk(m, p, ai.goal.x, ai.goal.z, inp, urgent || rnd() < .97);
+  walk(m, p, ai.goal.x, ai.goal.z, inp, urgent || rnd() < .97, ai.goal.y);
   inp.pitch = 0;
   return inp;
 }
@@ -158,8 +159,33 @@ function pickDrop(m, p) {
   return { x: best.door.x, z: best.door.z };
 }
 
-function walk(m, p, x, z, inp, run) {
-  const s = p.s, ai = p.ai, d = Math.hypot(x - s.x, z - s.z);
+// ---- tall buildings: the walking grid only knows the ground, so indoors the way is worked out from the floor plan
+const within = (h, l, m) => Math.abs(l.x) < TALL.w / 2 + m && Math.abs(l.z) < TALL.d / 2 + m;
+const upstairs = (world, x, y, z) => world.tall.find(h => y > h.y + 1.6 && within(h, h.local(x, z), .3));
+/** The next point to walk straight at inside h, on the way to (gx, gz) on floor gf. All in the building's own frame. */
+export function indoors(h, s, gx, gz, gf) {
+  const { H, x0, x1, z0, z1, wall } = TALL, mid = (x0 + x1) / 2, hall = 3, low = z0 - .9, high = z1 + .9, { x, z } = h.local(s.x, s.z);
+  const f = Math.floor((s.y - h.y + .15) / H), up = s.y - h.y - f * H, to = (x, z, stairs) => ({ ...h.at(x, z), stairs });
+  if (z < -TALL.d / 2 + .2) return to(0, Math.abs(x) > .45 ? z : -TALL.d / 2 + 1); // in from the balcony
+  if (x > x0 - .1 && z > z0 && z < z1) return to(mid, gf > f || (gf === f && up < .12) ? high : low, true);
+  if (gf !== f) { // to the foot or the head of the stairs, then onto them
+    gx = mid; gz = gf > f ? low : high;
+    if (Math.abs(x - mid) < .45 && (gf > f ? z < z0 + .1 : z > z1 - .1)) return to(mid, gf > f ? high : low, true);
+  }
+  if (f < h.floors && (x > wall) !== (gx > wall)) { const s = x > wall ? 1 : -1; return Math.abs(z) < .4 ? to(wall - s, 0) : Math.abs(x) > x0 - .3 && s > 0 ? to(hall, z) : to(wall + s, 0); }
+  if (gx > x0 - .3 && Math.abs(z - gz) > .6) return to(hall, x > x0 - .3 ? z : gz);
+  if (x > x0 - .3 && gx <= x0 - .3) return to(hall, z);
+  return to(gx, gz);
+}
+
+function walk(m, p, x, z, inp, run, y) {
+  const s = p.s, ai = p.ai, T = upstairs(m.world, x, y, z), at = upstairs(m.world, s.x, s.y, s.z) ?? m.world.tall.find(h => within(h, h.local(s.x, s.z), -.2) && (h === T || s.y > h.y + .2));
+  if (at) {
+    const g = T === at ? at.local(x, z) : { x: 0, z: 1 - TALL.d / 2 }, n = indoors(at, s, g.x, g.z, T === at ? Math.round((y - at.y) / TALL.H) : 0);
+    ai.path = null; return steer(m, p, n.x, n.z, inp, run && !n.stairs);
+  }
+  if (T) ({ x, z } = T.at(3, -3)); // the way up starts here
+  const d = Math.hypot(x - s.x, z - s.z);
   const roof = s.y > m.world.height(s.x, s.z) + 1.6;
   if (roof) { // landed on a house: walk off the edge
     const h = m.world.houses.reduce((a, b) => Math.hypot(b.x - s.x, b.z - s.z) < Math.hypot(a.x - s.x, a.z - s.z) ? b : a);
@@ -176,7 +202,10 @@ function walk(m, p, x, z, inp, run) {
     while (ai.wp < ai.path.length && Math.hypot(ai.path[ai.wp].x - s.x, ai.path[ai.wp].z - s.z) < .55) ai.wp++;
     if (ai.wp < ai.path.length) { tx = ai.path[ai.wp].x; tz = ai.path[ai.wp].z; } else if (d > 2.5) ai.path = null;
   }
-  const yaw = yawTo(tx - s.x, tz - s.z);
+  steer(m, p, tx, tz, inp, run);
+}
+function steer(m, p, tx, tz, inp, run) {
+  const s = p.s, ai = p.ai, yaw = yawTo(tx - s.x, tz - s.z);
   if (m.time < ai.dodgeT) { inp.yaw = ai.dodge; inp.mz = 1; inp.b |= BTN.JUMP; return; }
   inp.yaw += wrap(yaw - inp.yaw) * .45;
   const off = Math.abs(wrap(yaw - inp.yaw));
