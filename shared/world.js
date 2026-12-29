@@ -321,6 +321,12 @@ export function buildWorld() {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz);
     return d < .01 || ray(a.x, a.y, a.z, dx / d, dy / d, dz / d, d) >= d - .01;
   };
+  // The ground or the highest box top at a point that is not above max.
+  const floor = (x, z, max) => {
+    let g = height(x, z); const c = cells[gi(z) * GN + gi(x)];
+    for (const b of c.b) if (b.y1 <= max && b.y1 > g && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) g = b.y1;
+    return g;
+  };
   // Is there a wall or a window between two points, given as [x, y, z]?
   const walled = (p, q) => {
     const cuts = b => {
@@ -334,7 +340,7 @@ export function buildWorld() {
     for (let j = gi(Math.min(p[2], q[2])); j <= gi(Math.max(p[2], q[2])); j++) for (let i = gi(Math.min(p[0], q[0])); i <= gi(Math.max(p[0], q[0])); i++) { const g = cells[j * GN + i]; if (g.b.some(cuts) || g.w.some(cuts)) return true; }
     return false;
   };
-  return { grid, V, height, boxes, cyls, houses, tall: houses.filter(h => h.floors), lootSpots, decor, lone, around, ray, clear, walled };
+  return { grid, V, height, boxes, cyls, houses, tall: houses.filter(h => h.floors), lootSpots, decor, lone, around, floor, ray, clear, walled };
 }
 
 export function rayCyl(cx, cz, r, y0, y1, ox, oy, oz, dx, dy, dz) {

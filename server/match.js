@@ -119,7 +119,7 @@ export class Match {
     p.healing = { k, t: HEALS[k].time }; p.reload = 0;
   }
   throwBomb(p, at) {
-    if (!p.alive || !p.bombs || p.s.mode !== MODE.GROUND || p.cd > 0) return;
+    if (!p.alive || !p.bombs || p.s.mode !== MODE.GROUND || p.s.climb || p.cd > 0) return;
     const o = { x: p.s.x, y: p.s.y + eyeHeight(p.s) + .15, z: p.s.z }; let dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z; const l = Math.hypot(dx, dy, dz) || 1;
     const v = BOMB.speed; dx /= l; dy = dy / l + .22; dz /= l;
     if (!this.training) p.bombs--;
@@ -134,7 +134,7 @@ export class Match {
     if (p.s.impact > 13.5) this.hurt(p, (p.s.impact - 13.5) * 9, null, 'fall');
     if (p.cd > 0) p.cd--;
     p.bloom = Math.max(0, p.bloom - TICK * 3.2);
-    if (!p.alive || p.s.mode !== MODE.GROUND) return;
+    if (!p.alive || p.s.mode !== MODE.GROUND || p.s.climb) return;
     const g = p.guns[p.slot], W = g && GUNS[g.id];
     if (p.healing) {
       if (inp.b & BTN.FIRE) p.healing = null;
@@ -335,7 +335,7 @@ export class Match {
     const st = this.storm, ps = [];
     for (const p of this.players) if (p.alive) {
       const s = p.s, g = p.guns[p.slot];
-      ps.push([p.id, r2(s.x), r2(s.y), r2(s.z), r2(p.yaw), r2(p.pitch), s.crouch | (p.b & BTN.AIM ? 2 : 0) | s.mode << 2 | (s.ground ? 16 : 0) | (p.healing ? 32 : 0) | (p.reload ? 64 : 0), g ? GUN_IDS.indexOf(g.id) : -1, Math.ceil(p.hp)]);
+      ps.push([p.id, r2(s.x), r2(s.y), r2(s.z), r2(p.yaw), r2(p.pitch), s.crouch | (p.b & BTN.AIM ? 2 : 0) | s.mode << 2 | (s.ground ? 16 : 0) | (p.healing ? 32 : 0) | (p.reload ? 64 : 0) | (s.climb ? 128 : 0), g ? GUN_IDS.indexOf(g.id) : -1, Math.ceil(p.hp)]);
     }
     const body = { t: 's', tm: r4(this.time), p: ps, st: [r1(st.x), r1(st.z), r1(st.r), r1(st.nx), r1(st.nz), r1(st.nr), Math.max(0, r1(st.left)), st.moving ? 1 : 0, st.phase], n: ps.length };
     if (this.bombs.length) body.bo = this.bombs.map(b => [b.id, r2(b.x), r2(b.y), r2(b.z)]);
@@ -345,7 +345,7 @@ export class Match {
   mine(id) { // appended to the shared frame for each person
     const p = this.players.find(q => q.id === id); if (!p) return '}';
     const s = p.s, me = {
-      q: p.seq, s: [r4(s.x), r4(s.y), r4(s.z), r4(s.vx), r4(s.vy), r4(s.vz), s.mode, s.crouch, s.ground], hp: Math.ceil(p.hp), v: Math.ceil(p.vest), g: p.guns.map(g => g && [g.id, g.mag]),
+      q: p.seq, s: [r4(s.x), r4(s.y), r4(s.z), r4(s.vx), r4(s.vy), r4(s.vz), s.mode, s.crouch, s.ground, ...(s.climb ? [1, r4(s.cx), r4(s.cy), r4(s.cz)] : [])], hp: Math.ceil(p.hp), v: Math.ceil(p.vest), g: p.guns.map(g => g && [g.id, g.mag]),
       sl: p.slot, am: p.ammo, he: p.heals, bo: p.bombs, rl: r2(p.reload), hl: p.healing && [p.healing.k, r2(p.healing.t)], k: p.kills, al: p.alive ? 1 : 0, pl: p.place, dd: Math.round(p.dealt),
     };
     if (p.pe.length) { me.ev = p.pe; p.pe = []; }

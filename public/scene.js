@@ -1,7 +1,8 @@
 // Everything you see: the island, people, guns, loot and effects, all built in code.
 import { HALF, SIZE, SEGS, CELL, PLACES, TALL, mulberry, noise } from '/shared/world.js';
-import { GUN_IDS, OUTFITS, MODE } from '/shared/data.js';
+import { GUN_IDS, OUTFITS } from '/shared/data.js';
 import { NEAR } from '/shared/camera.js';
+import { createPeople } from './people.js';
 const { THREE } = window;
 const V3 = THREE.Vector3, C = h => new THREE.Color(h), M4 = THREE.Matrix4;
 const rnd = mulberry(7);
@@ -56,7 +57,6 @@ const LOOT_PARTS = {
   vest: [[box(.42, .46, .14), 0x3e6b8c, [0, .24, 0], [-.25, 0, 0]], [box(.12, .12, .15), 0x223c50, [-.12, .5, -.06], [-.25, 0, 0]], [box(.12, .12, .15), 0x223c50, [.12, .5, -.06], [-.25, 0, 0]], [box(.3, .1, .05), 0xf2a11f, [0, .2, .08], [-.25, 0, 0]]],
   bomb: [[ball(.13, 1), 0xc23c2c, [0, .13, 0]], [cyl(.05, .05, .05), 0xf2c14e, [0, .26, 0]], [cyl(.01, .01, .12), 0xf6efdd, [.03, .33, 0], [0, 0, -.5]]],
 };
-const SKINS = [0x8d5a3a, 0xa86d45, 0x6f452c, 0xc08a5c];
 
 export function createScene(canvas, world, low) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
@@ -267,10 +267,6 @@ export function createScene(canvas, world, low) {
   // ---- people
   const cache = new Map(), cached = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
   const gunGeo = id => cached('g' + id, () => merge(GUN_PARTS[id]));
-  const headgear = (o) => o.head === 'pagri' ? [[new THREE.TorusGeometry(.125, .065, 8, 14), o.trim, [0, 1.72, 0], [1.45, 0, 0]], [ball(.13), o.trim, [0, 1.75, .01], [0, 0, 0], [1, .75, 1]], [box(.05, .2, .02), o.trim, [.06, 1.6, .17], [.2, 0, .1]]]
-    : o.head === 'cap' ? [[new THREE.SphereGeometry(.158, 12, 6, 0, 6.3, 0, 1.5), o.trim, [0, 1.65, 0]], [box(.17, .02, .14), o.trim, [0, 1.67, -.19], [-.1, 0, 0]]]
-      : o.head === 'bun' ? [[ball(.155), 0x1d1512, [0, 1.665, .025], [0, 0, 0], [1.02, 1, 1]], [ball(.075), 0x1d1512, [0, 1.74, .15]], [new THREE.TorusGeometry(.06, .015, 5, 10), o.trim, [0, 1.72, .11], [.6, 0, 0]]]
-        : [[ball(.158), 0x1d1512, [0, 1.67, .025], [0, 0, 0], [1.03, .98, 1.02]], [box(.2, .05, .06), 0x1d1512, [0, 1.75, -.1], [.3, 0, 0]]];
   // A round parachute: GORES panels in two colours, each bulging between its seams, with cords from the seams to the hands.
   const GORES = 12, cordM = new THREE.LineBasicMaterial({ color: 0xf6efdd }), rim = (a, th, bulge) => { const r = 2.5 * Math.sin(th) * (1 + bulge * .05); return [Math.cos(a) * r, 4.5 + 2.1 * Math.cos(th) + bulge * .16 * Math.max(0, th - .9) * 2, Math.sin(a) * r]; };
   function canopy(c1, c2) {
@@ -279,38 +275,8 @@ export function createScene(canvas, world, low) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); return g;
   }
   const cords = () => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: GORES }, (_, i) => { const e = rim(i / GORES * 2 * Math.PI, 1.45, 0); return [...e, e[0] < 0 ? -.27 : .27, 1.93, 0]; }).flat(), 3));
-  function makePerson(id, outfit) {
-    const o = OUTFITS[outfit % OUTFITS.length], skin = SKINS[id % 4], key = `${outfit}-${id % 4}-`;
-    const M = k => cast(new THREE.Mesh(cached(key + k, PARTS[k]), solid));
-    const PARTS = {
-      body: () => merge([[new THREE.CapsuleGeometry(.19, .3, 4, 12), o.shirt, [0, 1.2, 0], [0, 0, 0], [1.12, 1, .78]], [cyl(.2, .19, .14, 12), o.pants, [0, .95, 0], [0, 0, 0], [1.05, 1, .8]], [cyl(.207, .207, .05, 12), o.trim, [0, 1.02, 0], [0, 0, 0], [1.06, 1, .82]], [cyl(.06, .07, .12), skin, [0, 1.47, 0]], [ball(.145, 2), skin, [0, 1.625, -.01], [0, 0, 0], [.95, 1.1, 1]], [ball(.022), 0x15100d, [-.052, 1.645, -.142]], [ball(.022), 0x15100d, [.052, 1.645, -.142]], [box(.03, .045, .03), skin, [0, 1.615, -.155]], [box(.27, .34, .13), 0x6b5237, [0, 1.23, .2]], [box(.2, .14, .06), o.trim, [0, 1.17, .28]], [box(.04, .4, .02), 0x57432c, [-.12, 1.25, -.15]], [box(.04, .4, .02), 0x57432c, [.12, 1.25, -.15]], ...headgear(o)]),
-      hold: () => merge([limb([.24, -.02, 0], [.27, -.2, -.14], .058, o.shirt), limb([.27, -.2, -.14], [.13, -.15, -.33], .044, skin), limb([-.24, -.02, 0], [-.2, -.2, -.24], .058, o.shirt), limb([-.2, -.2, -.24], [.07, -.12, -.55], .044, skin)]),
-      arm: () => merge([limb([0, 0, 0], [0, -.24, 0], .058, o.shirt), limb([0, -.26, 0], [0, -.48, -.05], .043, skin)]),
-      thigh: () => merge([limb([0, -.02, 0], [0, -.38, 0], .083, o.pants)]), shin: () => merge([limb([0, 0, 0], [0, -.34, 0], .064, o.pants), [box(.11, .09, .25), 0x2a211b, [0, -.42, -.045]]]),
-    };
-    const root = new THREE.Group(), up = new THREE.Group(), arms = new THREE.Group(); root.add(up); up.add(M('body'), arms); arms.position.y = 1.4;
-    const hold = M('hold'), gun = cast(new THREE.Mesh(gunGeo('chidiya'), solid)); gun.position.set(.12, -.1, -.34); arms.add(hold, gun);
-    const free = [-1, 1].map(s => { const a = M('arm'); a.position.set(s * .245, 0, 0); arms.add(a); return a; });
-    const legs = [-1, 1].map(s => { const g = new THREE.Group(), k = new THREE.Group(); g.position.set(s * .1, .92, 0); k.position.y = -.42; k.add(M('shin')); g.add(M('thigh'), k); root.add(g); return { g, k }; });
-    const chute = new THREE.Group(); chute.visible = false; root.add(chute); chute.add(new THREE.Mesh(cached('p' + outfit, () => canopy(o.shirt, o.trim)), leafy), new THREE.LineSegments(cached('cords', cords), cordM));
-    scene.add(root);
-    let phase = 0, crouch = 0, gid = '', punch = 0, lean = 0, open = 0;
-    return {
-      root, get phase() { return phase; }, punch() { punch = 1; }, muzzle: out => gun.localToWorld(out.set(0, .06, gid === 'garud' ? -1.2 : gid === 'chidiya' ? -.3 : -.85)),
-      dispose() { scene.remove(root); },
-      pose(dt, e) { // e: x y z yaw pitch crouch mode gun(id or '') speed fwd ground aim healing reload
-        root.position.set(e.x, e.y, e.z); root.rotation.y = e.yaw; crouch += ((e.crouch ? 1 : 0) - crouch) * (1 - Math.exp(-14 * dt)); punch = Math.max(0, punch - dt * 4);
-        const air = e.mode === MODE.FALL || e.mode === MODE.CHUTE, drop = crouch * .5; phase += dt * e.speed * (e.crouch ? 2.9 : 2.05) * (e.fwd < -.2 ? -1 : 1);
-        const run = Math.min(1, e.speed / 5), sw = Math.sin(phase) * (.25 + run * .55) * Math.min(1, e.speed); lean += ((e.mode === MODE.FALL ? 1.25 : run * .14) - lean) * (1 - Math.exp(-6 * dt));
-        root.rotation.x = 0; const tip = Math.max(0, lean - .14); // free fall tips the body over at the hips, where the legs are
-        up.rotation.x = -lean - crouch * .22; up.position.set(0, -drop + Math.abs(Math.cos(phase)) * .045 * run + .92 * (1 - Math.cos(tip)), crouch * .1 + .92 * Math.sin(tip));
-        legs.forEach((l, i) => { const s = i ? sw : -sw; l.g.position.y = .92 - drop; if (air) { l.g.rotation.x = e.mode === MODE.CHUTE ? .5 + i * .25 : -1.3; l.k.rotation.x = -.7; } else if (!e.ground) { l.g.rotation.x = .7 - i * .5; l.k.rotation.x = -1; } else { l.g.rotation.x = s + crouch * 1.05; l.k.rotation.x = -Math.max(0, -Math.cos(phase + (i ? 0 : Math.PI))) * run * 1.05 - crouch * 1.8 - (.05); } });
-        const g = air || e.healing ? '' : e.gun; if (g !== gid) { gid = g; if (g) gun.geometry = gunGeo(g); } gun.visible = hold.visible = !!g; free.forEach((a, i) => { a.visible = !g; const s = i ? 1 : -1; if (e.mode === MODE.CHUTE) a.rotation.set(2.95, 0, s * .12); else if (e.mode === MODE.FALL) a.rotation.set(.3, 0, s * 1.2); else if (e.healing) a.rotation.set(1.9 + Math.sin(performance.now() / 160) * .12, 0, -s * .35); else a.rotation.set((i ? -sw : sw) * 1.1 + punch * (i ? 1.7 : .4), 0, s * .09); });
-        arms.rotation.x = g ? e.pitch * .9 + lean + crouch * .22 - (e.reload ? .5 + Math.sin(performance.now() / 110) * .08 : 0) - (run > .85 && !e.aim ? .28 : 0) : 0; arms.position.z = punch * -.08;
-        chute.visible = e.mode === MODE.CHUTE; open = chute.visible ? Math.min(1, open + dt * 2) : 0; if (chute.visible) { const w = 1 - .8 * (1 - open) ** 3; chute.scale.set(w, 1, w); chute.rotation.z = Math.sin(performance.now() / 700 + id) * .06; }
-      },
-    };
-  }
+  const chuteOf = outfit => { const o = OUTFITS[outfit], g = new THREE.Group(); g.add(new THREE.Mesh(cached('p' + outfit, () => canopy(o.shirt, o.trim)), leafy), new THREE.LineSegments(cached('cords', cords), cordM)); return g; };
+  const people = createPeople({ THREE, scene, camera, world, low, gunGeo, solid, chuteOf }), makePerson = people.make; people.warm();
 
   // ---- loot on the ground
   const loot = new Map(), ringG = new THREE.RingGeometry(.3, .4, 24).rotateX(-Math.PI / 2), ringM = {}, RING = { gun: 0xffc14d, vest: 0x59b7ff, heal: 0x7dff9a, ammo: 0xffffff, bomb: 0xff6a55 };
