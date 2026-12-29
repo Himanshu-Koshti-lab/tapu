@@ -5,6 +5,7 @@ import { step, newState } from '../shared/physics.js';
 import { TICK, BTN, MODE, GUNS } from '../shared/data.js';
 import { buildNav } from '../server/nav.js';
 import { Match } from '../server/match.js';
+import { botInput } from '../server/bots.js';
 const world = buildWorld(), nav = buildNav(world);
 const idle = (o = {}) => ({ mx: 0, mz: 0, yaw: 0, pitch: 0, b: 0, a: null, ...o });
 
@@ -44,4 +45,16 @@ test('a shot at someone hits them, costs one round, and spares teammates', () =>
 test('training: nobody can be hurt, targets come back', () => {
   const m = new Match({ world, nav, humans: [{ id: 1, name: 'A', outfit: 0 }], mode: 'training', seed: 5 }), p = m.players.find(q => q.id === 1), d = m.players.find(q => q.home);
   m.hurt(p, 500, d, 'x'); assert.ok(p.alive); m.hurt(d, 500, p, 'x'); assert.ok(!d.alive); for (let i = 0; i < 100; i++) m.update(); assert.ok(d.alive); assert.equal(m.over, null);
+});
+test('bots climb to all the loot in the tall buildings and walk back down unhurt', () => {
+  assert.ok(world.tall.length >= 4); let n = 0;
+  for (const h of world.tall) for (const sp of world.lootSpots.filter(l => l.y > h.y + 1.6 && Math.hypot(l.x - h.x, l.z - h.z) < 7)) {
+    const m = new Match({ world, nav, humans: [], total: 1, seed: 7 }), p = m.players[0], at = `floor ${Math.round((sp.y - h.y) / 3.2)} of the block at ${h.x},${h.z}`; m.over = null; m.loot.clear();
+    Object.assign(p.s, newState(), { x: h.door.x, z: h.door.z, y: world.height(h.door.x, h.door.z) }); m.drop({ k: 'gun', id2: 'toofan', n: 30 }, sp.x, sp.z, sp.y); n++;
+    const go = (done, sec) => { for (let i = 0; i < sec * 30 && !done(); i++) { m.time += TICK; m.pathBudget = 2; m.act(p, botInput(m, p)); m.autoPick(p); } return done(); };
+    assert.ok(go(() => p.guns[0], 45), `picked up the gun on ${at}, got to ${JSON.stringify(h.local(p.s.x, p.s.z))} y ${p.s.y - h.y}`);
+    p.ai.goal = { x: h.door.x, z: h.door.z }; p.ai.goalT = m.time + 60; assert.ok(go(() => p.s.y < h.y + .5 && Math.hypot(p.s.x - h.door.x, p.s.z - h.door.z) < 2, 45), `came down from ${at}, got to ${JSON.stringify(h.local(p.s.x, p.s.z))} y ${p.s.y - h.y}`);
+    assert.equal(p.hp, 100, `unhurt from ${at}`);
+  }
+  assert.ok(n >= 30, `${n} spots`);
 });

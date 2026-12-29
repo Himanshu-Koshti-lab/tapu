@@ -2,7 +2,7 @@
 
 An offline battle royale for one Wi-Fi network. A laptop or an Android phone hosts, everyone else joins from the app or a browser, and bots fill the empty places. No internet or accounts, and nothing to install to join from a browser.
 
-You fly over the island in an aeroplane, come down by parachute, search houses for guns, and stay ahead of the monsoon. The last player or team standing wins.
+You fly over the island in an aeroplane, come down by parachute, search houses and four tall blocks of flats for guns, and stay ahead of the monsoon. The last player or team standing wins.
 
 **Watch the video** (61 seconds, with sound):
 
@@ -13,6 +13,8 @@ https://github.com/user-attachments/assets/577e69ff-358f-4883-a251-6d1b3bd332d9
 | Fly in by aeroplane | Drop where you like |
 | --- | --- |
 | ![A small yellow and red propeller plane coming in over the island](docs/screenshots/plane.webp) | ![Coming down by parachute towards the old fort in the middle of the island](docs/screenshots/drop.webp) |
+| **Fight floor by floor in the tall buildings** | **Hold the roof, if you can get up there** |
+| ![A player in front of a pink block of flats with four floors, balconies and washing on the rails](docs/screenshots/flats.webp) | ![The view from a flat roof over the town, the old fort and the lighthouse](docs/screenshots/roof.webp) |
 | **Practise in the training ground** | **Watch the monsoon close in** |
 | ![Aiming at a moving target on the training ground](docs/screenshots/training.webp) | ![The island map with its named places and the safe circle](docs/screenshots/map.webp) |
 
