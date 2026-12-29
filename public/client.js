@@ -2,6 +2,7 @@
 import { buildWorld, raySphere, rayCyl, PLACES, HALF, SIZE } from '/shared/world.js';
 import { step, newState, eyeHeight, bodyHeight } from '/shared/physics.js';
 import { PROTO, TICK, BTN, MODE, GUNS, GUN_IDS, HEALS, OUTFITS, VESTS, FISTS } from '/shared/data.js';
+import { follow, ease } from '/shared/camera.js';
 import { createScene, drawMap } from '/scene.js';
 import * as sfx from '/audio.js';
 import qrcode from '/qrcode.js';
@@ -96,7 +97,7 @@ function drawLobby() {
 function begin(m) {
   leave(true); S.clearLoot();
   g = { mode: m.mode, training: m.mode === 'training', path: m.path, roster: new Map(), ents: new Map(), marks: new Map(), off: null, tm: m.tm, storm: null, me: null, s: null, s0: null, err: { x: 0, y: 0, z: 0 }, pending: [], seq: 0, acc: 0,
-    cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, foot: 0, over: null, n: 0 };
+    cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, back: 30, foot: 0, over: null, n: 0 };
   S.plane.rotation.y = g.yaw; if (g.training) { g.yaw = Math.PI; g.pitch = 0; }
   setRun(false); setRoster(m.roster); m.loot.forEach(S.addLoot);
   $('#lobby').hidden = true; $('#hud').hidden = false; $('#touch').hidden = !isTouch; $('#feed').replaceChildren(); $('#spect').hidden = true; document.body.classList.add('playing');
@@ -288,11 +289,11 @@ function frame(ms) {
     pos.x = g.s0.x + (g.s.x - g.s0.x) * k + g.err.x; pos.y = g.s0.y + (g.s.y - g.s0.y) * k + g.err.y; pos.z = g.s0.z + (g.s.z - g.s0.z) * k + g.err.z; mode = g.s.mode; g.eye += (eyeHeight(g.s) - g.eye) * (1 - Math.exp(-14 * dt));
     if (body) { const sp = Math.hypot(g.s.vx, g.s.vz); Object.assign(body, pos, { yaw: g.yaw, pitch: g.pitch, crouch: g.s.crouch, mode, gun: gun ?? '', speed: sp, fwd: -Math.sin(g.yaw) * g.s.vx - Math.cos(g.yaw) * g.s.vz, ground: g.s.ground, aim: aiming, healing: me.hl, reload: me.rl }); body.body.pose(dt, body); if (mode === MODE.GROUND && g.s.ground && sp > 2.6 && Math.floor(body.body.phase / Math.PI) !== g.foot) { g.foot = Math.floor(body.body.phase / Math.PI); sfx.foot(1.5, 0, g.s.y > world.height(g.s.x, g.s.z) + .05); } }
   } else { let e = g.ents.get(g.spec); if (!e?.live && now() - g.deadAt > 1.5) { nextSpec(); e = g.ents.get(g.spec); } if (e?.live) { pos.x = e.x; pos.y = e.y; pos.z = e.z; mode = e.mode; } g.eye = 1.58; }
-  const c = Math.cos(pitch), f = [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c], rx = Math.cos(yaw), rz = -Math.sin(yaw), ey = pos.y + g.eye; let dist = 0;
+  const ey = pos.y + g.eye; let dist = 0;
   if (scoped) camera.position.set(pos.x, ey, pos.z);
   else {
     const air = mode !== MODE.GROUND, side = air ? 0 : .52 + g.ads * .14, up = mode === MODE.ABOARD ? 0 : air ? 1.2 : .18, back = mode === MODE.ABOARD ? 30 : air ? 8.5 : 3.3 - g.ads * .95;
-    const off = Math.min(side, world.ray(pos.x, ey, pos.z, rx, 0, rz, side + .25) - .25), px = pos.x + rx * off, py = ey + up, pz = pos.z + rz * off; dist = Math.max(.25, Math.min(back, world.ray(px, py, pz, -f[0], -f[1], -f[2], back + .3) - .3)); camera.position.set(px - f[0] * dist, py - f[1] * dist, pz - f[2] * dist);
+    const { x, y, z, f, dist: d } = follow(world, pos.x, ey, pos.z, yaw, pitch, side, up, back); dist = g.back = ease(g.back, d, dt); camera.position.set(x - f[0] * dist, y - f[1] * dist, z - f[2] * dist);
   }
   g.shake *= Math.exp(-9 * dt); const sh = g.shake * .22; camera.rotation.set(pitch + (Math.random() - .5) * sh, yaw + (Math.random() - .5) * sh, (Math.random() - .5) * sh * .6, 'YXZ'); camera.updateMatrixWorld();
   if (body && alive) body.body.root.visible = mode !== MODE.ABOARD && !scoped && dist > .75;

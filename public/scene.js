@@ -1,6 +1,7 @@
 // Everything you see: the island, people, guns, loot and effects, all built in code.
 import { HALF, SIZE, SEGS, CELL, PLACES, TALL, mulberry, noise } from '/shared/world.js';
 import { GUN_IDS, OUTFITS, MODE } from '/shared/data.js';
+import { NEAR } from '/shared/camera.js';
 const { THREE } = window;
 const V3 = THREE.Vector3, C = h => new THREE.Color(h), M4 = THREE.Matrix4;
 const rnd = mulberry(7);
@@ -61,7 +62,7 @@ export function createScene(canvas, world, low) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !low, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(devicePixelRatio, low ? 1.25 : 2)); renderer.shadowMap.enabled = !low; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
-  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, 1, .12, 1100);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(72, 1, NEAR, 1100);
   const DAY = C(0xbfd9dd), WET = C(0x5d7480), fog = scene.fog = new THREE.Fog(DAY.clone(), 90, low ? 380 : 560);
   scene.add(new THREE.HemisphereLight(0xd6ecff, 0x9a8a62, 1.7));
   const sun = new THREE.DirectionalLight(0xffe2b0, 3.1), SUN = new V3(.55, .72, .42).normalize(); sun.castShadow = !low;

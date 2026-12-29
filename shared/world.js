@@ -42,7 +42,7 @@ const WALLS = [0xe2b27c, 0x7fb8b4, 0xe8c65a, 0xe59a8f, 0xf0e8d8, 0x8d9fd0, 0xc9d
 
 export function buildWorld() {
   const rnd = mulberry(SEED);
-  const boxes = [], cyls = [], houses = [], lootSpots = [], decor = [];
+  const boxes = [], panes = [], cyls = [], houses = [], lootSpots = [], decor = [];
 
   // ---- ground
   const raw = (x, z) => {
@@ -100,7 +100,7 @@ export function buildWorld() {
     for (const o of [...opens].sort((a, b) => a.c - b.c)) {
       const l = o.c - o.w / 2, r = o.c + o.w / 2;
       if (l > at) put(at, 0, l, H);
-      if (o.y0 > 0) put(l, 0, r, o.y0);
+      if (o.y0 > 0) { put(l, 0, r, o.y0); put(l, o.y0, r, o.y1); panes.push(boxes.pop()); } // a window: open to all but the camera
       if (o.y1 < H) put(l, o.y1, r, H);
       at = r;
     }
@@ -272,9 +272,9 @@ export function buildWorld() {
   }
 
   // ---- lookup grid
-  const GC = 8, GN = SIZE / GC, cells = Array.from({ length: GN * GN }, () => ({ b: [], c: [] }));
+  const GC = 8, GN = SIZE / GC, cells = Array.from({ length: GN * GN }, () => ({ b: [], c: [], w: [] }));
   const gi = v => Math.min(GN - 1, Math.max(0, Math.floor((v + HALF) / GC)));
-  boxes.forEach(b => { for (let j = gi(b.z0); j <= gi(b.z1); j++) for (let i = gi(b.x0); i <= gi(b.x1); i++) cells[j * GN + i].b.push(b); });
+  for (const [list, k] of [[boxes, 'b'], [panes, 'w']]) for (const b of list) for (let j = gi(b.z0); j <= gi(b.z1); j++) for (let i = gi(b.x0); i <= gi(b.x1); i++) cells[j * GN + i][k].push(b);
   cyls.forEach(c => { for (let j = gi(c.z - c.r); j <= gi(c.z + c.r); j++) for (let i = gi(c.x - c.r); i <= gi(c.x + c.r); i++) cells[j * GN + i].c.push(c); });
   const around = (x, z, r, fb, fc) => {
     for (let j = gi(z - r); j <= gi(z + r); j++) for (let i = gi(x - r); i <= gi(x + r); i++) {
@@ -290,8 +290,8 @@ export function buildWorld() {
     a = (b.z0 - oz) * iz; c = (b.z1 - oz) * iz; lo = Math.max(lo, Math.min(a, c)); hi = Math.min(hi, Math.max(a, c));
     return hi >= Math.max(lo, 0) && lo < max && lo > 0 ? lo : Infinity;
   };
-  // Distance to the first solid thing along a ray (unit direction), or max.
-  const ray = (ox, oy, oz, dx, dy, dz, max) => {
+  // Distance to the first solid thing along a ray (unit direction), or max. For the camera, windows are solid too.
+  const ray = (ox, oy, oz, dx, dy, dz, max, camera = false) => {
     let best = max;
     const e = 1e-9, ix = 1 / (dx || e), iy = 1 / (dy || e), iz = 1 / (dz || e);
     let i = Math.floor((ox + HALF) / GC), j = Math.floor((oz + HALF) / GC);
@@ -301,6 +301,7 @@ export function buildWorld() {
       if (i >= 0 && j >= 0 && i < GN && j < GN) {
         const g = cells[j * GN + i];
         for (const b of g.b) { const h = rayBox(b, ox, oy, oz, ix, iy, iz, best); if (h < best) best = h; }
+        if (camera) for (const b of g.w) { const h = rayBox(b, ox, oy, oz, ix, iy, iz, best); if (h < best) best = h; }
         for (const c of g.c) { const h = rayCyl(c.x, c.z, c.r, c.y0, c.y1, ox, oy, oz, dx, dy, dz); if (h < best) best = h; }
       } else if ((i < 0 && si < 0) || (j < 0 && sj < 0) || (i >= GN && si > 0) || (j >= GN && sj > 0)) break;
       if (ni < nj) { t = ni; ni += ti; i += si; } else { t = nj; nj += tj; j += sj; }
@@ -320,7 +321,20 @@ export function buildWorld() {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz);
     return d < .01 || ray(a.x, a.y, a.z, dx / d, dy / d, dz / d, d) >= d - .01;
   };
-  return { grid, V, height, boxes, cyls, houses, tall: houses.filter(h => h.floors), lootSpots, decor, lone, around, ray, clear };
+  // Is there a wall or a window between two points, given as [x, y, z]?
+  const walled = (p, q) => {
+    const cuts = b => {
+      let lo = 0, hi = 1;
+      for (let k = 0; k < 3; k++) {
+        const a = p[k], d = q[k] - a, l = (k ? k > 1 ? b.z0 : b.y0 : b.x0) - a, h = (k ? k > 1 ? b.z1 : b.y1 : b.x1) - a;
+        if (Math.abs(d) < 1e-9) { if (l >= 0 || h <= 0) return false; } else { lo = Math.max(lo, Math.min(l / d, h / d)); hi = Math.min(hi, Math.max(l / d, h / d)); }
+      }
+      return lo < hi;
+    };
+    for (let j = gi(Math.min(p[2], q[2])); j <= gi(Math.max(p[2], q[2])); j++) for (let i = gi(Math.min(p[0], q[0])); i <= gi(Math.max(p[0], q[0])); i++) { const g = cells[j * GN + i]; if (g.b.some(cuts) || g.w.some(cuts)) return true; }
+    return false;
+  };
+  return { grid, V, height, boxes, cyls, houses, tall: houses.filter(h => h.floors), lootSpots, decor, lone, around, ray, clear, walled };
 }
 
 export function rayCyl(cx, cz, r, y0, y1, ox, oy, oz, dx, dy, dz) {
