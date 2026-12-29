@@ -1,8 +1,8 @@
 // The player's side: sends inputs, predicts its own movement, draws what the server says.
 import { buildWorld, raySphere, rayCyl, PLACES, HALF, SIZE } from '/shared/world.js';
-import { step, newState, eyeHeight, bodyHeight } from '/shared/physics.js';
+import { step, newState, eyeHeight, bodyHeight, ledge } from '/shared/physics.js';
 import { PROTO, TICK, BTN, MODE, GUNS, GUN_IDS, HEALS, OUTFITS, VESTS, FISTS } from '/shared/data.js';
-import { follow, ease } from '/shared/camera.js';
+import { Rig } from '/shared/camera.js';
 import { createScene, drawMap } from '/scene.js';
 import * as sfx from '/audio.js';
 import qrcode from '/qrcode.js';
@@ -97,7 +97,7 @@ function drawLobby() {
 function begin(m) {
   leave(true); S.clearLoot();
   g = { mode: m.mode, training: m.mode === 'training', path: m.path, roster: new Map(), ents: new Map(), marks: new Map(), off: null, tm: m.tm, storm: null, me: null, s: null, s0: null, err: { x: 0, y: 0, z: 0 }, pending: [], seq: 0, acc: 0,
-    cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, back: 30, foot: 0, over: null, n: 0 };
+    cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, rig: new Rig(), foot: 0, over: null, n: 0 };
   S.plane.rotation.y = g.yaw; if (g.training) { g.yaw = Math.PI; g.pitch = 0; }
   setRun(false); setRoster(m.roster); m.loot.forEach(S.addLoot);
   $('#lobby').hidden = true; $('#hud').hidden = false; $('#touch').hidden = !isTouch; $('#feed').replaceChildren(); $('#spect').hidden = true; document.body.classList.add('playing');
@@ -122,7 +122,7 @@ function snapshot(m) {
 }
 function mine(me) {
   const first = !g.me, was = g.me; g.me = me;
-  const [x, y, z, vx, vy, vz, mode, crouch, ground] = me.s, r = { x, y, z, vx, vy, vz, mode, crouch, ground, impact: 0 };
+  const [x, y, z, vx, vy, vz, mode, crouch, ground, climb = 0, cx = 0, cy = 0, cz = 0] = me.s, r = { x, y, z, vx, vy, vz, mode, crouch, ground, impact: 0, climb, cx, cy, cz };
   while (g.pending.length && g.pending[0].seq <= me.q) g.pending.shift();
   if (first) { g.seq = me.q; g.s = r; g.s0 = { ...r }; }
   else if (me.al) { // replay what the server has not seen yet, then ease out any difference
@@ -240,7 +240,7 @@ function tick() { // one fixed step: send the input, move at once, fire at once
   send({ t: 'i', q: inp.seq, x: inp.mx, z: inp.mz, w: +inp.yaw.toFixed(4), p: +inp.pitch.toFixed(4), b: inp.b, a, r: +(renderTime()).toFixed(4) }); inp.yaw = +inp.yaw.toFixed(4);
   g.s0 = { ...g.s }; step(g.s, inp, TICK, world, g.path); if (g.cd > 0) g.cd--; g.bloom = Math.max(0, g.bloom - TICK * 3.2);
   if (g.s.impact > 7) g.shake = Math.max(g.shake, .12);
-  if (!fire || g.cd > 0 || me.rl || g.s.mode !== MODE.GROUND) return;
+  if (!fire || g.cd > 0 || me.rl || g.s.climb || g.s.mode !== MODE.GROUND) return;
   const gun = me.g[me.sl], q = g.ents.get(myId);
   if (!gun) { g.cd = FISTS.cd; q?.body.punch(); sfx.swish(0, 0); return; }
   const W = GUNS[gun[0]], mag = gun[1] - g.pending.filter(i => i.shot).length;
@@ -255,8 +255,8 @@ function tick() { // one fixed step: send the input, move at once, fire at once
 const DELAY = .085, serverNow = () => now() + (g.off ?? 0), renderTime = () => serverNow() - DELAY;
 function sample(e, t) {
   const b = e.buf; if (!b.length) return; let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--; const c = b[i], a = b[Math.max(0, i - 1)], k = c.t > a.t ? clamp((t - a.t) / (c.t - a.t), 0, 1.4) : 1;
-  const px = e.x, pz = e.z; e.x = a.x + (c.x - a.x) * k; e.y = a.y + (c.y - a.y) * k; e.z = a.z + (c.z - a.z) * k; e.yaw = a.yaw + wrap(c.yaw - a.yaw) * k; e.pitch = a.pitch + (c.pitch - a.pitch) * k; e.crouch = c.f & 1; e.aim = c.f & 2; e.mode = c.f >> 2 & 3; e.ground = c.f & 16; e.healing = c.f & 32; e.reload = c.f & 64; e.gun = c.gun;
-  const dt = c.t - a.t || TICK, vx = (c.x - a.x) / dt, vz = (c.z - a.z) / dt; e.speed = Math.hypot(vx, vz); e.fwd = -Math.sin(e.yaw) * vx - Math.cos(e.yaw) * vz; void px; void pz;
+  const px = e.x, pz = e.z; e.x = a.x + (c.x - a.x) * k; e.y = a.y + (c.y - a.y) * k; e.z = a.z + (c.z - a.z) * k; e.yaw = a.yaw + wrap(c.yaw - a.yaw) * k; e.pitch = a.pitch + (c.pitch - a.pitch) * k; e.crouch = c.f & 1; e.aim = c.f & 2; e.mode = c.f >> 2 & 3; e.ground = c.f & 16; e.healing = c.f & 32; e.reload = c.f & 64; e.climb = c.f & 128; e.gun = c.gun;
+  const dt = c.t - a.t || TICK, vx = (c.x - a.x) / dt, vz = (c.z - a.z) / dt; e.speed = Math.hypot(vx, vz); e.fwd = -Math.sin(e.yaw) * vx - Math.cos(e.yaw) * vz; e.side = Math.cos(e.yaw) * vx - Math.sin(e.yaw) * vz; void px; void pz;
 }
 function findAim(dist) { // what the crosshair is really on
   const c = Math.cos(g.pitch), d = [-Math.sin(g.yaw) * c, Math.sin(g.pitch), -Math.cos(g.yaw) * c], o = [camera.position.x + d[0] * dist, camera.position.y + d[1] * dist, camera.position.z + d[2] * dist];
@@ -287,13 +287,13 @@ function frame(ms) {
   let mode, yaw = g.yaw, pitch = g.pitch, body = g.ents.get(myId);
   if (alive) {
     pos.x = g.s0.x + (g.s.x - g.s0.x) * k + g.err.x; pos.y = g.s0.y + (g.s.y - g.s0.y) * k + g.err.y; pos.z = g.s0.z + (g.s.z - g.s0.z) * k + g.err.z; mode = g.s.mode; g.eye += (eyeHeight(g.s) - g.eye) * (1 - Math.exp(-14 * dt));
-    if (body) { const sp = Math.hypot(g.s.vx, g.s.vz); Object.assign(body, pos, { yaw: g.yaw, pitch: g.pitch, crouch: g.s.crouch, mode, gun: gun ?? '', speed: sp, fwd: -Math.sin(g.yaw) * g.s.vx - Math.cos(g.yaw) * g.s.vz, ground: g.s.ground, aim: aiming, healing: me.hl, reload: me.rl }); body.body.pose(dt, body); if (mode === MODE.GROUND && g.s.ground && sp > 2.6 && Math.floor(body.body.phase / Math.PI) !== g.foot) { g.foot = Math.floor(body.body.phase / Math.PI); sfx.foot(1.5, 0, g.s.y > world.height(g.s.x, g.s.z) + .05); } }
-  } else { let e = g.ents.get(g.spec); if (!e?.live && now() - g.deadAt > 1.5) { nextSpec(); e = g.ents.get(g.spec); } if (e?.live) { pos.x = e.x; pos.y = e.y; pos.z = e.z; mode = e.mode; } g.eye = 1.58; }
-  const ey = pos.y + g.eye; let dist = 0;
+    if (body) { const sp = Math.hypot(g.s.vx, g.s.vz); Object.assign(body, pos, { yaw: g.yaw, pitch: g.pitch, crouch: g.s.crouch, mode, gun: gun ?? '', speed: sp, fwd: -Math.sin(g.yaw) * g.s.vx - Math.cos(g.yaw) * g.s.vz, side: Math.cos(g.yaw) * g.s.vx - Math.sin(g.yaw) * g.s.vz, climb: g.s.climb, ground: g.s.ground, aim: aiming, healing: me.hl, reload: me.rl }); body.body.pose(dt, body); if (mode === MODE.GROUND && g.s.ground && sp > 2.6 && Math.floor(body.body.phase / Math.PI) !== g.foot) { g.foot = Math.floor(body.body.phase / Math.PI); sfx.foot(1.5, 0, g.s.y > world.height(g.s.x, g.s.z) + .05); } }
+  } else { let e = g.ents.get(g.spec); if (!e?.live && now() - g.deadAt > 1.5) { nextSpec(); e = g.ents.get(g.spec); } if (e?.live) { pos.x = e.x; pos.y = e.y; pos.z = e.z; mode = e.mode; } g.eye += ((e?.crouch ? 1.05 : 1.58) - g.eye) * (1 - Math.exp(-14 * dt)); if (g.watched !== g.spec) { g.watched = g.spec; g.rig.reset(); } }
+  const onFoot = mode === MODE.GROUND && !(alive ? g.s.climb : g.ents.get(g.spec)?.climb), ey = g.rig.feet(world, { ...pos, ground: alive ? g.s.ground : g.ents.get(g.spec)?.ground }, onFoot, dt) + g.eye; let dist = 0;
   if (scoped) camera.position.set(pos.x, ey, pos.z);
   else {
-    const air = mode !== MODE.GROUND, side = air ? 0 : .52 + g.ads * .14, up = mode === MODE.ABOARD ? 0 : air ? 1.2 : .18, back = mode === MODE.ABOARD ? 30 : air ? 8.5 : 3.3 - g.ads * .95;
-    const { x, y, z, f, dist: d } = follow(world, pos.x, ey, pos.z, yaw, pitch, side, up, back); dist = g.back = ease(g.back, d, dt); camera.position.set(x - f[0] * dist, y - f[1] * dist, z - f[2] * dist);
+    const air = mode !== MODE.GROUND, side = air ? 0 : .52 + g.ads * .14, up = mode === MODE.ABOARD ? 0 : air ? 1.2 : .18, back = mode === MODE.ABOARD ? 30 : air ? 8.5 : (alive ? g.s.climb : g.ents.get(g.spec)?.climb) ? .8 : 3.3 - g.ads * .95; // close in while climbing, to fit through a window
+    const c = g.rig.place(world, pos.x, ey, pos.z, yaw, pitch, side, up, back, dt); dist = c.dist; camera.position.set(c.x, c.y, c.z);
   }
   g.shake *= Math.exp(-9 * dt); const sh = g.shake * .22; camera.rotation.set(pitch + (Math.random() - .5) * sh, yaw + (Math.random() - .5) * sh, (Math.random() - .5) * sh * .6, 'YXZ'); camera.updateMatrixWorld();
   if (body && alive) body.body.root.visible = mode !== MODE.ABOARD && !scoped && dist > .75;
@@ -328,7 +328,8 @@ function hud(dt, me, W, gun, scoped, wet, fov, mode) {
   text($('#heal b'), String(me.he.chai + me.he.thali)); $('#heal').classList.toggle('none', !(me.he.chai + me.he.thali)); text($('#bomb b'), String(me.bo)); $('#bomb').classList.toggle('none', !me.bo);
   const act = me.hl ? [`Having ${HEALS[me.hl[0]].name.toLowerCase()}`, 1 - me.hl[1] / HEALS[me.hl[0]].time] : me.rl && W ? ['Reloading', 1 - me.rl / W.reload] : null; $('#busy').hidden = !act || !me.al; if (act) { text($('#busy span'), act[0]); $('#busy i').style.width = act[1] * 100 + '%'; }
   let near = null, nd = 2.6; if (me.al && mode === MODE.GROUND && me.g[0] && me.g[1]) for (const l of S.loot.values()) if (l.k === 'gun' && Math.abs(l.y - pos.y) < 1.8) { const d = Math.hypot(l.x - pos.x, l.z - pos.z); if (d < nd) { nd = d; near = l; } }
-  text($('#prompt'), near && g.ads < .3 ? `F: swap for ${GUNS[near.id2].name} (${GUNS[near.id2].kind})` : mode === MODE.ABOARD && me.al ? (Math.hypot(pos.x, pos.z) < g.path.open ? 'Space: leave the plane' : 'Almost over the island') : ''); $('#tpick').classList.toggle('show', !!near);
+  if ((g.lookT = (g.lookT ?? 0) - dt) < 0) { g.lookT = .12; const was = g.ledge; g.ledge = me.al && mode === MODE.GROUND && g.s.ground && !g.s.climb && pos.y > -.6 && ledge(world, g.s, g.yaw); if (isTouch && !was !== !g.ledge) $('#touch [data-b=jump]').textContent = g.ledge ? 'Climb' : 'Jump'; }
+  text($('#prompt'), g.ledge && !near && g.ads < .3 ? 'Space: climb' : near && g.ads < .3 ? `F: swap for ${GUNS[near.id2].name} (${GUNS[near.id2].kind})` : mode === MODE.ABOARD && me.al ? (Math.hypot(pos.x, pos.z) < g.path.open ? 'Space: leave the plane' : 'Almost over the island') : ''); $('#tpick').classList.toggle('show', !!near);
   const st = g.storm, z = $('#zone'); if (st && !g.training) { const out = Math.hypot(pos.x - st[3], pos.z - st[4]) - st[5]; text(z, (wet ? 'In the monsoon! ' : '') + (st[7] ? `Closing in ${time(st[6])}` : st[6] > 0 ? `Monsoon moves in ${time(st[6])}` : 'Final circle') + (out > 0 && me.al ? `, ${Math.ceil(out)} m to safety` : '')); z.className = wet ? 'bad' : ''; } else text(z, '');
   const M = $('#mates'); M.replaceChildren(...(g.training ? [] : mates).map(e => { const d = el('div', e.live ? '' : 'dead'), i = el('i'); i.style.setProperty('--v', (e.live ? e.hp : 0) + '%'); d.append(i, el('span', '', e.name)); return d; }));
   if (!me.al && !g.over) { const e = g.ents.get(g.spec); $('#specnext').textContent = e?.live ? `Watching ${e.name}. Next` : 'Next player'; }

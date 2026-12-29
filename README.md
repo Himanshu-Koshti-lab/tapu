@@ -50,7 +50,7 @@ To try it in the emulator, start it with `-no-snapshot`. A broken snapshot once 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
 | W A S D | Move | Shift | Sprint |
-| Space | Jump, leave the plane | C | Crouch |
+| Space | Jump, climb a wall or a window, leave the plane | C | Crouch |
 | Left mouse | Fire | Right mouse | Aim |
 | 1 2 3, Q, wheel | Change gun | R | Reload |
 | F | Swap for the gun at your feet | H | Chai (+30) or thali (full health) |

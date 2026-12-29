@@ -206,7 +206,7 @@ function walk(m, p, x, z, inp, run, y) {
 }
 function steer(m, p, tx, tz, inp, run) {
   const s = p.s, ai = p.ai, yaw = yawTo(tx - s.x, tz - s.z);
-  if (m.time < ai.dodgeT) { inp.yaw = ai.dodge; inp.mz = 1; inp.b |= BTN.JUMP; return; }
+  if (m.time < ai.dodgeT) { inp.yaw = ai.dodge; inp.mz = 1; if (s.y < m.world.height(s.x, s.z) + 2) inp.b |= BTN.JUMP; return; } // upstairs a jump could go out of the window
   inp.yaw += wrap(yaw - inp.yaw) * .45;
   const off = Math.abs(wrap(yaw - inp.yaw));
   inp.mz = off > 1 ? .15 : 1;
