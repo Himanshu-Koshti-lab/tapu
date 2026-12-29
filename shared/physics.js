@@ -2,7 +2,7 @@
 // so this must depend on nothing but its arguments.
 import { BTN, MODE } from './data.js';
 export const RADIUS = .38, TALL = 1.8, LOW = 1.25, STEP = .5, GRAVITY = 18;
-export const SPEED = { walk: 4.4, sprint: 6.9, crouch: 2.3, aim: 2.8, swim: 2.6, fall: 15, kite: 11 };
+export const SPEED = { walk: 4.4, sprint: 6.9, crouch: 2.3, aim: 2.8, swim: 2.6, fall: 15, chute: 11 };
 export const bodyHeight = s => s.crouch ? LOW : TALL;
 export const eyeHeight = s => s.crouch ? 1.05 : 1.58;
 export const newState = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, mode: MODE.GROUND, crouch: 0, ground: 1 });
@@ -21,10 +21,10 @@ export function step(s, inp, dt, world, path) {
   const floor = world.height(s.x, s.z);
 
   if (s.mode !== MODE.GROUND) {
-    const kite = s.mode === MODE.KITE, top = kite ? SPEED.kite : SPEED.fall, k = 1 - Math.exp(-2.4 * dt);
+    const chute = s.mode === MODE.CHUTE, top = chute ? SPEED.chute : SPEED.fall, k = 1 - Math.exp(-2.4 * dt);
     s.vx += (wx * top - s.vx) * k; s.vz += (wz * top - s.vz) * k;
-    s.vy += ((kite ? -7.5 : -27) - s.vy) * (1 - Math.exp(-(kite ? 3 : 1.4) * dt));
-    if (!kite && s.y - Math.max(floor, 0) < 46) s.mode = MODE.KITE;
+    s.vy += ((chute ? -7.5 : -27) - s.vy) * (1 - Math.exp(-(chute ? 3 : 1.4) * dt));
+    if (!chute && s.y - Math.max(floor, 0) < 46) s.mode = MODE.CHUTE;
     s.crouch = 0; s.ground = 0;
   } else {
     const swim = floor < -.9 && s.y < -.6;

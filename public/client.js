@@ -97,14 +97,14 @@ function begin(m) {
   leave(true); S.clearLoot();
   g = { mode: m.mode, training: m.mode === 'training', path: m.path, roster: new Map(), ents: new Map(), marks: new Map(), off: null, tm: m.tm, storm: null, me: null, s: null, s0: null, err: { x: 0, y: 0, z: 0 }, pending: [], seq: 0, acc: 0,
     cd: 0, yaw: Math.atan2(-m.path.vx, -m.path.vz), pitch: -.35, kick: 0, crouch: false, ads: 0, bloom: 0, spec: 0, deadAt: 0, fires: [], hurt: 0, shake: 0, eye: 1.58, foot: 0, over: null, n: 0 };
-  if (g.training) { g.yaw = Math.PI; g.pitch = 0; }
+  S.plane.rotation.y = g.yaw; if (g.training) { g.yaw = Math.PI; g.pitch = 0; }
   setRun(false); setRoster(m.roster); m.loot.forEach(S.addLoot);
   $('#lobby').hidden = true; $('#hud').hidden = false; $('#touch').hidden = !isTouch; $('#feed').replaceChildren(); $('#spect').hidden = true; document.body.classList.add('playing');
-  banner(g.training ? 'Training ground: nothing here can hurt you' : isTouch ? 'Tap Jump to leave the balloon' : 'Press Space to leave the balloon', 4);
+  banner(g.training ? 'Training ground: nothing here can hurt you' : isTouch ? 'Tap Jump to leave the plane' : 'Press Space to leave the plane', 4);
 }
 function setRoster(list) { for (const p of list) { g.roster.set(p.id, p); if (!g.ents.has(p.id)) g.ents.set(p.id, { ...p, buf: [], body: S.makePerson(p.id, p.outfit), live: false, x: 0, y: -99, z: 0, yaw: 0, pitch: 0, step: 0 }); } g.team = g.roster.get(myId)?.team ?? -1; }
 function leave(silent) {
-  if (g) { for (const e of g.ents.values()) e.body.dispose(); S.setBombs([]); S.clearLoot(); S.balloon.visible = false; g = null; }
+  if (g) { for (const e of g.ents.values()) e.body.dispose(); S.setBombs([]); S.clearLoot(); S.plane.visible = false; g = null; }
   if (silent) { $('#result').hidden = $('#menu').hidden = $('#bigmap').hidden = $('#table').hidden = true; return; }
   document.exitPointerLock?.(); document.body.classList.remove('playing'); $('#hud').hidden = $('#menu').hidden = $('#result').hidden = $('#bigmap').hidden = $('#table').hidden = true; $('#lobby').hidden = false; sfx.ambience(0, 0);
   if (gfxLater) reload();
@@ -291,15 +291,16 @@ function frame(ms) {
   const c = Math.cos(pitch), f = [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c], rx = Math.cos(yaw), rz = -Math.sin(yaw), ey = pos.y + g.eye; let dist = 0;
   if (scoped) camera.position.set(pos.x, ey, pos.z);
   else {
-    const air = mode !== MODE.GROUND, side = air ? 0 : .52 + g.ads * .14, up = mode === MODE.ABOARD ? 7 : air ? 1.2 : .18, back = mode === MODE.ABOARD ? 30 : air ? 8.5 : 3.3 - g.ads * .95;
+    const air = mode !== MODE.GROUND, side = air ? 0 : .52 + g.ads * .14, up = mode === MODE.ABOARD ? 0 : air ? 1.2 : .18, back = mode === MODE.ABOARD ? 30 : air ? 8.5 : 3.3 - g.ads * .95;
     const off = Math.min(side, world.ray(pos.x, ey, pos.z, rx, 0, rz, side + .25) - .25), px = pos.x + rx * off, py = ey + up, pz = pos.z + rz * off; dist = Math.max(.25, Math.min(back, world.ray(px, py, pz, -f[0], -f[1], -f[2], back + .3) - .3)); camera.position.set(px - f[0] * dist, py - f[1] * dist, pz - f[2] * dist);
   }
   g.shake *= Math.exp(-9 * dt); const sh = g.shake * .22; camera.rotation.set(pitch + (Math.random() - .5) * sh, yaw + (Math.random() - .5) * sh, (Math.random() - .5) * sh * .6, 'YXZ'); camera.updateMatrixWorld();
   if (body && alive) body.body.root.visible = mode !== MODE.ABOARD && !scoped && dist > .75;
-  const bt = serverNow(); S.balloon.visible = !g.training && bt < 34; S.balloon.position.set(g.path.x + g.path.vx * bt, g.path.y, g.path.z + g.path.vz * bt); if (mode === MODE.ABOARD && alive) S.balloon.position.set(pos.x, pos.y, pos.z);
+  const bt = serverNow(); S.plane.visible = !g.training && bt < 34; S.plane.position.set(g.path.x + g.path.vx * bt, g.path.y, g.path.z + g.path.vz * bt); if (mode === MODE.ABOARD && alive) S.plane.position.set(pos.x, pos.y, pos.z);
   g.aim = alive ? findAim(dist) : null; g.foe = g.aim?.foe;
   const st = g.storm, wet = !!st && !g.training && mode === MODE.GROUND && Math.hypot(pos.x - st[0], pos.z - st[1]) > st[2];
-  S.update(dt, { ...pos, storm: st && !g.training ? { x: st[0], z: st[1], r: st[2] } : null, wet }); sfx.ambience(wet ? 1 : st && !g.training ? clamp(1 - (st[2] - Math.hypot(pos.x - st[0], pos.z - st[1])) / 40, 0, .5) : 0, mode === MODE.FALL ? 1 : mode === MODE.KITE ? .4 : 0);
+  S.update(dt, { ...pos, storm: st && !g.training ? { x: st[0], z: st[1], r: st[2] } : null, wet }); sfx.ambience(wet ? 1 : st && !g.training ? clamp(1 - (st[2] - Math.hypot(pos.x - st[0], pos.z - st[1])) / 40, 0, .5) : 0, mode === MODE.FALL ? 1 : mode === MODE.CHUTE ? .4 : 0,
+    S.plane.visible ? 1 / (1 + (Math.hypot(pos.x - S.plane.position.x, pos.y - S.plane.position.y, pos.z - S.plane.position.z) / 30) ** 2) : 0);
   S.render(); hud(dt, me, W, gun, scoped, wet, fov, mode);
 }
 
@@ -326,7 +327,7 @@ function hud(dt, me, W, gun, scoped, wet, fov, mode) {
   text($('#heal b'), String(me.he.chai + me.he.thali)); $('#heal').classList.toggle('none', !(me.he.chai + me.he.thali)); text($('#bomb b'), String(me.bo)); $('#bomb').classList.toggle('none', !me.bo);
   const act = me.hl ? [`Having ${HEALS[me.hl[0]].name.toLowerCase()}`, 1 - me.hl[1] / HEALS[me.hl[0]].time] : me.rl && W ? ['Reloading', 1 - me.rl / W.reload] : null; $('#busy').hidden = !act || !me.al; if (act) { text($('#busy span'), act[0]); $('#busy i').style.width = act[1] * 100 + '%'; }
   let near = null, nd = 2.6; if (me.al && mode === MODE.GROUND && me.g[0] && me.g[1]) for (const l of S.loot.values()) if (l.k === 'gun' && Math.abs(l.y - pos.y) < 1.8) { const d = Math.hypot(l.x - pos.x, l.z - pos.z); if (d < nd) { nd = d; near = l; } }
-  text($('#prompt'), near && g.ads < .3 ? `F: swap for ${GUNS[near.id2].name} (${GUNS[near.id2].kind})` : mode === MODE.ABOARD && me.al ? (Math.hypot(pos.x, pos.z) < g.path.open ? 'Space: leave the balloon' : 'Almost over the island') : ''); $('#tpick').classList.toggle('show', !!near);
+  text($('#prompt'), near && g.ads < .3 ? `F: swap for ${GUNS[near.id2].name} (${GUNS[near.id2].kind})` : mode === MODE.ABOARD && me.al ? (Math.hypot(pos.x, pos.z) < g.path.open ? 'Space: leave the plane' : 'Almost over the island') : ''); $('#tpick').classList.toggle('show', !!near);
   const st = g.storm, z = $('#zone'); if (st && !g.training) { const out = Math.hypot(pos.x - st[3], pos.z - st[4]) - st[5]; text(z, (wet ? 'In the monsoon! ' : '') + (st[7] ? `Closing in ${time(st[6])}` : st[6] > 0 ? `Monsoon moves in ${time(st[6])}` : 'Final circle') + (out > 0 && me.al ? `, ${Math.ceil(out)} m to safety` : '')); z.className = wet ? 'bad' : ''; } else text(z, '');
   const M = $('#mates'); M.replaceChildren(...(g.training ? [] : mates).map(e => { const d = el('div', e.live ? '' : 'dead'), i = el('i'); i.style.setProperty('--v', (e.live ? e.hp : 0) + '%'); d.append(i, el('span', '', e.name)); return d; }));
   if (!me.al && !g.over) { const e = g.ents.get(g.spec); $('#specnext').textContent = e?.live ? `Watching ${e.name}. Next` : 'Next player'; }

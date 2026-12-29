@@ -24,7 +24,7 @@ export function botInput(m, p) {
   if (s.mode !== MODE.GROUND) {
     if (!ai.drop) ai.drop = pickDrop(m, p);
     const dx = ai.drop.x - s.x, dz = ai.drop.z - s.z, d = Math.hypot(dx, dz);
-    if (s.mode === MODE.ABOARD) { // leave the balloon where it passes closest to the chosen spot
+    if (s.mode === MODE.ABOARD) { // leave the plane where it passes closest to the chosen spot
       const ahead = dx * m.path.vx + dz * m.path.vz;
       if (Math.hypot(s.x, s.z) < m.path.open - 4 && (ahead < 25 * 22 * (.4 + rnd() * .6) && (d < 95 || ahead < 0))) inp.b = BTN.JUMP;
       return inp;

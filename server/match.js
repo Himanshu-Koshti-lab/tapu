@@ -1,5 +1,5 @@
 // One round, decided entirely here: browsers only send inputs and draw the result.
-import { TICK, BTN, MODE, GUNS, GUN_IDS, FISTS, HEAD_MULT, AMMO, HEALS, VESTS, VEST_ABSORB, BOMB, BALLOON, STORM, STORM_START, MODES } from '../shared/data.js';
+import { TICK, BTN, MODE, GUNS, GUN_IDS, FISTS, HEAD_MULT, AMMO, HEALS, VESTS, VEST_ABSORB, BOMB, PLANE, STORM, STORM_START, MODES } from '../shared/data.js';
 import { mulberry, raySphere, rayCyl, PLACES } from '../shared/world.js';
 import { step, newState, eyeHeight, bodyHeight } from '../shared/physics.js';
 import { botInput, newMind, BOT_NAMES } from './bots.js';
@@ -15,7 +15,7 @@ export class Match {
     this.time = 0; this.tick = 0; this.ev = []; this.loot = new Map(); this.lootId = 1; this.bombs = []; this.bombId = 1;
     this.players = []; this.over = null; this.pathBudget = 0; this.respawn = [];
     const a = this.rnd() * Math.PI * 2, off = (this.rnd() - .5) * 110, vx = Math.cos(a), vz = Math.sin(a);
-    this.path = { x: -vx * BALLOON.reach - vz * off, z: -vz * BALLOON.reach + vx * off, vx: vx * BALLOON.speed, vz: vz * BALLOON.speed, y: BALLOON.y, open: BALLOON.open };
+    this.path = { x: -vx * PLANE.reach - vz * off, z: -vz * PLANE.reach + vx * off, vx: vx * PLANE.speed, vz: vz * PLANE.speed, y: PLANE.y, open: PLANE.open };
     this.storm = { x: 0, z: 0, r: STORM_START, nx: 0, nz: 0, nr: STORM_START, left: STORM[0].wait, moving: false, phase: 0, dps: 1 };
     if (this.training) Object.assign(this.storm, { r: 9999, nr: 9999, left: 0 }); else this.nextCircle();
 
@@ -290,7 +290,7 @@ export class Match {
 
   update() {
     this.time += TICK; this.tick++; this.pathBudget = 2;
-    const pt = this.time * BALLOON.speed / (BALLOON.reach * 2);
+    const pt = this.time * PLANE.speed / (PLANE.reach * 2);
     for (const p of this.players) {
       if (!p.alive) { p.inputs.length = 0; continue; }
       if (p.s.mode === MODE.ABOARD) {

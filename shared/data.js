@@ -2,7 +2,7 @@
 export const PROTO = 2; // raise when the messages or the map change, so old apps say so instead of misbehaving
 export const TICK = 1 / 30;
 export const BTN = { JUMP: 1, SPRINT: 2, CROUCH: 4, FIRE: 8, AIM: 16 };
-export const MODE = { ABOARD: 0, FALL: 1, KITE: 2, GROUND: 3 };
+export const MODE = { ABOARD: 0, FALL: 1, CHUTE: 2, GROUND: 3 };
 
 export const GUNS = {
   chidiya: { name: 'Chidiya', kind: 'Pistol', ammo: 'light', dmg: 23, cd: 6, mag: 14, reload: 1.3, spread: .012, aimSpread: .005, kick: .012, near: 25, far: 70, zoom: 1.25, pref: 14 },
@@ -20,7 +20,7 @@ export const VESTS = [0, 60, 120];
 export const VEST_ABSORB = .45;
 export const BOMB = { name: 'Patakha', fuse: 2.4, radius: 7.5, dmg: 105, speed: 17, max: 4 };
 
-export const BALLOON = { y: 150, speed: 22, reach: 262, open: 205 };
+export const PLANE = { y: 150, speed: 22, reach: 262, open: 205 };
 export const STORM_START = 250;
 export const STORM = [
   { wait: 85, shrink: 35, r: 140, dps: 1 },
