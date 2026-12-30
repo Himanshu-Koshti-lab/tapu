@@ -324,21 +324,30 @@ export function createScene(canvas, world, low) {
     for (const f of flashes) if (f.s.visible && (f.l -= dt) <= 0) f.s.visible = false; lamp.intensity *= Math.exp(-22 * dt);
     for (const b of bombs.values()) { const [x, y, z] = b.userData.to, k = 1 - Math.exp(-25 * dt); b.position.x += (x - b.position.x) * k; b.position.y += (y - b.position.y) * k; b.position.z += (z - b.position.z) * k; b.rotation.x += dt * 9; if (Math.random() < .5) puff(b.position.x, b.position.y + .2, b.position.z, [0xffe28a, 0xff9a3c], 1, { speed: .8, size: .08, life: .3 }); }
   }
-  // Trade sharpness for smoothness when the graphics chip cannot keep up. Pictures that miss their turn on the screen
-  // look like jitter long before the average gets slow, so already act when four in sixty do. Taking sharpness back is a
-  // guess, as a 60 Hz screen never shows more than 60: try it now and then, and less often each time it turns out wrong.
-  const top = renderer.getPixelRatio(), least = low ? .6 : .5; let sum = 0, count = 0, rest = 1, good = 0, wait = 4, tried = false;
-  function pace(dt) {
-    if (dt > .09 || document.hidden || (rest -= dt) > 0) return; sum += dt * 1000; count++; if (sum < 700) return;
-    const ms = sum / count; sum = count = 0; let to = scale;
-    if (ms > 17.7) { if (tried) wait = Math.min(240, wait * 2); to = scale * (ms > 24 ? .8 : .89); good = 0; tried = false; }
-    else if (ms < 12.5) to = scale * 1.08;
-    else if (++good >= wait) { to = scale * 1.12; good = 0; tried = true; } else if (good > 3) tried = false;
-    to = Math.min(1, Math.max(least, to)); if (Math.abs(to - scale) < .02) return; scale = to; rest = .6; renderer.setPixelRatio(top * scale); resize();
+  // An even rhythm looks smoother than more pictures at uneven times. So when some come late, give up a little sharpness,
+  // and on a fast screen draw only every second or third time, down this list one step after the other. Going back up is a
+  // guess, as the screen never shows more than it can: try it now and then, and less often each time it turns out wrong.
+  const top = renderer.getPixelRatio(), least = low ? .6 : .5, SHARP = [1, .9, .8, .7, .6, .5].filter(v => v >= least), LEVELS = [1, 2, 3].flatMap(every => SHARP.map(sharp => ({ every, sharp })));
+  let beat = 0, slower = 0, level = 0, shown = 0, before = 0, raw = [], drawn = 0, late = 0, rest = 1000, good = 0, wait = 4, tried = false;
+  const find = (every, sharp) => LEVELS.findIndex(l => l.every === every && l.sharp === sharp), fits = l => l.every === 1 || beat * l.every < 21; // never fewer than 48 a second
+  const down = n => { const l = LEVELS[n], i = l.every === 1 && l.sharp <= .8 && fits(LEVELS[find(2, 1)]) ? find(2, 1) : n + 1; return LEVELS[i] && fits(LEVELS[i]) ? i : n; }; // every second time and sharp beats every time and blurred
+  const up = n => n === find(2, 1) ? find(1, .8) : Math.max(0, n - 1);
+  function go(n) { if (n === level) return; level = n; rest = 600; if (LEVELS[n].sharp !== scale) { scale = LEVELS[n].sharp; renderer.setPixelRatio(top * scale); resize(); } }
+  /** Call this first every time the screen is ready, with its time in ms. False: leave this one out. */
+  function pace(ms) {
+    const gap = ms - before; before = ms; if (gap > 90 || document.hidden) { shown = ms; rest = 600; raw = []; drawn = late = 0; return true; }
+    raw.push(gap); const due = beat * LEVELS[level].every, step = ms - shown; if (step < due - beat / 2) return false;
+    shown = ms; if ((rest -= step) > 0) return true; drawn += step; if (beat && step > due * 1.3) late += step; if (drawn < 700) return true;
+    const quick = Math.min(17, raw.sort((a, b) => a - b)[raw.length / 10 | 0]), part = late / drawn; raw = []; drawn = late = 0; // the screen's own rhythm shows in the shortest gaps, unless drawing is slower still: no screen is under 60 a second
+    if (!beat || quick < beat * .8) { const first = !beat; beat = quick; slower = 0; if (first && !low && fits(LEVELS[find(2, 1)])) go(find(2, 1)); return true; }
+    slower = quick > beat * 1.4 ? slower + 1 : 0; if (slower > 5) { beat = quick; slower = 0; if (!fits(LEVELS[level])) go(0); return true; } // moved to a slower screen
+    if (part > .1) { if (tried) wait = Math.min(240, wait * 2); good = 0; tried = false; go(part > .6 ? down(down(level)) : down(level)); } // one late in twenty
+    else if (++good >= wait) { good = 0; tried = level > 0; go(up(level)); } else if (good > 3) tried = false;
+    return true;
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); puffs.material.uniforms.px.value = h * renderer.getPixelRatio() * .7; }
   addEventListener('resize', resize); resize();
-  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, render: () => renderer.render(scene, camera) };
+  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, get rhythm() { return LEVELS[level].every; }, render: () => renderer.render(scene, camera) };
 }
 
 // The island drawn from above, for the minimap and the full map.

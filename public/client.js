@@ -273,7 +273,7 @@ const text = (n, t) => { if (n._t !== t) { n._t = t; n.textContent = t; } }, tim
 
 let last = 0, hudT = 0, idle = 0; const pos = { x: 0, y: 0, z: 0 };
 function frame(ms) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; S.pace(dt); gyroLook();
+  requestAnimationFrame(frame); if (!S.pace(ms)) return; const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; gyroLook();
   if (!g || !g.s) { idle += dt * .05; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.cos(idle) * 215, 62, Math.sin(idle) * 215); camera.lookAt(0, 4, 0); S.update(dt, { x: 0, y: 0, z: 0, storm: null, wet: false }); S.render(); return; }
   g.acc = Math.min(g.acc + dt, .2); while (g.acc >= TICK) { g.acc -= TICK; tick(); }
   const me = g.me, alive = me.al, k = g.acc / TICK, t = renderTime(), dec = Math.exp(-12 * dt);
