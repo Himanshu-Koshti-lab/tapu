@@ -61,7 +61,7 @@ if (!cur.p.alive) next(); if (q.has('fight')) cur = view.find(v => v.p.alive && 
 
 const e = {};
 function frame(ms) {
-  requestAnimationFrame(frame); if (!S.pace(ms)) return; const dt = Math.min(.1, (ms - (frame.last ?? ms)) / 1000); frame.last = ms; acc += dt;
+  requestAnimationFrame(frame); const dt = S.pace(ms); if (!dt) return; acc += dt;
   while (acc >= TICK) { acc -= TICK; if (!m.over) m.update(); else if (!ended) { ended = ms; const w = m.standings()[0]; $('alive').textContent = `${w.name} wins with ${w.kills} eliminations`; } events(); keep(); }
   if (ended && ms - ended > 7000) fresh(Math.random() * 1e6 | 0);
   const k = acc / TICK, at = {};

@@ -328,26 +328,44 @@ export function createScene(canvas, world, low) {
   // and on a fast screen draw only every second or third time, down this list one step after the other. Going back up is a
   // guess, as the screen never shows more than it can: try it now and then, and less often each time it turns out wrong.
   const top = renderer.getPixelRatio(), least = low ? .6 : .5, SHARP = [1, .9, .8, .7, .6, .5].filter(v => v >= least), LEVELS = [1, 2, 3].flatMap(every => SHARP.map(sharp => ({ every, sharp })));
-  let beat = 0, slower = 0, level = 0, shown = 0, before = 0, raw = [], drawn = 0, late = 0, rest = 1000, good = 0, wait = 4, tried = false;
+  let beat = 0, other = 0, level = 0, before = 0, steady = 0, raw = [], drawn = 0, late = 0, rest = 1000, good = 0, wait = 6, tried = false, from = null, deaf = 0, calm = false;
   const find = (every, sharp) => LEVELS.findIndex(l => l.every === every && l.sharp === sharp), fits = l => l.every === 1 || beat * l.every < 21; // never fewer than 48 a second
   const down = n => { const l = LEVELS[n], i = l.every === 1 && l.sharp <= .8 && fits(LEVELS[find(2, 1)]) ? find(2, 1) : n + 1; return LEVELS[i] && fits(LEVELS[i]) ? i : n; }; // every second time and sharp beats every time and blurred
-  const up = n => n === find(2, 1) ? find(1, .8) : Math.max(0, n - 1);
+  const up = n => n === find(2, 1) ? calm ? n : find(1, .8) : Math.max(0, n - 1); // calm: every time was too much before, and changing to and fro shows
   function go(n) { if (n === level) return; level = n; rest = 600; if (LEVELS[n].sharp !== scale) { scale = LEVELS[n].sharp; renderer.setPixelRatio(top * scale); resize(); } }
-  /** Call this first every time the screen is ready, with its time in ms. False: leave this one out. */
+  // The time between two refreshes of the screen: the one that all gaps are most nearly multiples of, as drawing may skip
+  // some. The clock we are given wobbles by a few ms, but not over a whole second, so then take the average.
+  function rhythm(gaps) {
+    const mid = [...gaps].sort((p, q) => p - q)[gaps.length >> 1], total = gaps.reduce((p, q) => p + q, 0), times = (g, b) => Math.max(1, Math.round(g / b));
+    const miss = b => gaps.reduce((n, g) => n + Math.abs(g / b - times(g, b)), 0) / gaps.length; let best = beat && miss(beat) < .24 ? beat : 0; // the one we know, as long as it fits
+    if (!best) for (const b of [mid, ...[60, 75, 90, 100, 120, 144, 165].map(hz => 1000 / hz)]) if (b > 3 && b < 17.5 && (!best || miss(b) < miss(best) * .6)) best = b; // no screen is slower than 60 a second; a fast one fits many gaps by chance
+    best ||= 16.7; for (let i = 0; i < 2; i++) best = total / gaps.reduce((n, g) => n + times(g, best), 0);
+    return best > 13.6 && best < 14.3 ? best / 2 : Math.min(17.5, best); // 72 a second is a 144 Hz screen with every second one missed
+  }
+  function learn(b) { if (Math.abs(b / beat - 1) > .15) calm = false; beat = b; other = 0; go(!low && fits(LEVELS[find(2, 1)]) ? find(2, 1) : LEVELS[level].every === 1 ? level : 0); }
+  /** Call this first every time the screen is ready, with its time in ms. Returns the seconds to move everything on by, or 0 to leave this
+   * picture out. They are whole refreshes of the screen: moving by the wobbling clock itself makes everything that runs shake. */
   function pace(ms) {
-    const gap = ms - before; before = ms; if (gap > 90 || document.hidden) { shown = ms; rest = 600; raw = []; drawn = late = 0; return true; }
-    raw.push(gap); const due = beat * LEVELS[level].every, step = ms - shown; if (step < due - beat / 2) return false;
-    shown = ms; if ((rest -= step) > 0) return true; drawn += step; if (beat && step > due * 1.3) late += step; if (drawn < 700) return true;
-    const quick = Math.min(17, raw.sort((a, b) => a - b)[raw.length / 10 | 0]), part = late / drawn; raw = []; drawn = late = 0; // the screen's own rhythm shows in the shortest gaps, unless drawing is slower still: no screen is under 60 a second
-    if (!beat || quick < beat * .8) { const first = !beat; beat = quick; slower = 0; if (first && !low && fits(LEVELS[find(2, 1)])) go(find(2, 1)); return true; }
-    slower = quick > beat * 1.4 ? slower + 1 : 0; if (slower > 5) { beat = quick; slower = 0; if (!fits(LEVELS[level])) go(0); return true; } // moved to a slower screen
-    if (part > .1) { if (tried) wait = Math.min(240, wait * 2); good = 0; tried = false; go(part > .6 ? down(down(level)) : down(level)); } // one late in twenty
-    else if (++good >= wait) { good = 0; tried = level > 0; go(up(level)); } else if (good > 3) tried = false;
-    return true;
+    const gap = ms - before, was = steady; before = ms;
+    if (gap > 90 || document.hidden) { steady = ms; rest = 600; raw = []; drawn = late = 0; return Math.min(.1, gap / 1000); }
+    raw.push(gap); const every = LEVELS[level].every, e = beat && (ms - steady) / beat; if (every > 1 && beat && e < every - .5) return 0;
+    const n = Math.abs(e - every) < .8 ? every : Math.max(1, Math.round(e));
+    if (beat) { steady += n * beat; steady += (ms - steady) * .05; if (Math.abs(ms - steady) > Math.max(12, beat * 1.5)) steady = ms; } else steady = ms;
+    const step = Math.max(1, steady - was); drawn += step; if (beat && n > every) late += step; if (drawn < 700) return step / 1000;
+    let now = rhythm(raw); const part = late / drawn, busy = (rest -= drawn) > 0; raw = []; drawn = late = 0;
+    const skips = Math.round(now / beat); if (skips > 1 && Math.abs(now / skips / beat - 1) < .05) now /= skips; // the same screen, with drawing too slow for it
+    if (!beat || Math.abs(now / beat - 1) > .15) { if (!beat || ++other > 1) learn(now); return step / 1000; } // twice in a row: the window went to another screen
+    other = 0; beat += (now - beat) * .3; if (busy) return step / 1000;
+    if (part > (--deaf > 0 ? .35 : .1)) { // one late in twenty
+      if (tried) wait = Math.min(240, wait * 2); good = 0; tried = false;
+      if (from && level > from.level && part < .35 && part > from.part * .6) { go(from.level); from = null; deaf = 60; } // it did not help: the odd late one has another cause, so rather stay sharp
+      else { if (!from || level <= from.level) from = { level, part }; go(part > .6 ? down(down(level)) : down(level)); if (every === 1 && LEVELS[level].every > 1) { calm = true; from = null; } }
+    } else if (++good >= wait) { good = 0; tried = level > 0; go(up(level)); } else if (good > 3) { tried = false; from = null; }
+    return step / 1000;
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); puffs.material.uniforms.px.value = h * renderer.getPixelRatio() * .7; }
   addEventListener('resize', resize); resize();
-  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, get rhythm() { return LEVELS[level].every; }, render: () => renderer.render(scene, camera) };
+  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, get every() { return LEVELS[level].every; }, /** The time of this picture, in s: performance.now() without its wobble. */ get now() { return steady / 1000; }, render: () => renderer.render(scene, camera) };
 }
 
 // The island drawn from above, for the minimap and the full map.
