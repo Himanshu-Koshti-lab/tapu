@@ -252,7 +252,7 @@ function tick() { // one fixed step: send the input, move at once, fire at once
 }
 
 // ---------------------------------------------------------------- drawing
-const DELAY = .085, serverNow = () => now() + (g.off ?? 0), renderTime = () => serverNow() - DELAY;
+const DELAY = .085, serverNow = () => S.now + (g.off ?? 0), renderTime = () => serverNow() - DELAY;
 function sample(e, t) {
   const b = e.buf; if (!b.length) return; let i = b.length - 1; while (i > 0 && b[i - 1].t > t) i--; const c = b[i], a = b[Math.max(0, i - 1)], k = c.t > a.t ? clamp((t - a.t) / (c.t - a.t), 0, 1.4) : 1;
   const px = e.x, pz = e.z; e.x = a.x + (c.x - a.x) * k; e.y = a.y + (c.y - a.y) * k; e.z = a.z + (c.z - a.z) * k; e.yaw = a.yaw + wrap(c.yaw - a.yaw) * k; e.pitch = a.pitch + (c.pitch - a.pitch) * k; e.crouch = c.f & 1; e.aim = c.f & 2; e.mode = c.f >> 2 & 3; e.ground = c.f & 16; e.healing = c.f & 32; e.reload = c.f & 64; e.climb = c.f & 128; e.gun = c.gun;
@@ -271,9 +271,9 @@ function popup(n, head, x, y, z) { const p = screen2(x, y + .3, z); if (!p) retu
 let bt; function banner(t, s) { const b = $('#banner'); b.textContent = t; b.style.opacity = 1; clearTimeout(bt); bt = setTimeout(() => { b.style.opacity = 0; }, s * 1000); }
 const text = (n, t) => { if (n._t !== t) { n._t = t; n.textContent = t; } }, time = s => `${s / 60 | 0}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
 
-let last = 0, hudT = 0, idle = 0; const pos = { x: 0, y: 0, z: 0 };
+let hudT = 0, idle = 0; const pos = { x: 0, y: 0, z: 0 };
 function frame(ms) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000 || 0); last = ms; S.pace(dt); gyroLook();
+  requestAnimationFrame(frame); const dt = S.pace(ms); if (!dt) return; gyroLook();
   if (!g || !g.s) { idle += dt * .05; camera.fov = 60; camera.updateProjectionMatrix(); camera.position.set(Math.cos(idle) * 215, 62, Math.sin(idle) * 215); camera.lookAt(0, 4, 0); S.update(dt, { x: 0, y: 0, z: 0, storm: null, wet: false }); S.render(); return; }
   g.acc = Math.min(g.acc + dt, .2); while (g.acc >= TICK) { g.acc -= TICK; tick(); }
   const me = g.me, alive = me.al, k = g.acc / TICK, t = renderTime(), dec = Math.exp(-12 * dt);
@@ -287,7 +287,7 @@ function frame(ms) {
   let mode, yaw = g.yaw, pitch = g.pitch, body = g.ents.get(myId);
   if (alive) {
     pos.x = g.s0.x + (g.s.x - g.s0.x) * k + g.err.x; pos.y = g.s0.y + (g.s.y - g.s0.y) * k + g.err.y; pos.z = g.s0.z + (g.s.z - g.s0.z) * k + g.err.z; mode = g.s.mode; g.eye += (eyeHeight(g.s) - g.eye) * (1 - Math.exp(-14 * dt));
-    if (body) { const sp = Math.hypot(g.s.vx, g.s.vz); Object.assign(body, pos, { yaw: g.yaw, pitch: g.pitch, crouch: g.s.crouch, mode, gun: gun ?? '', speed: sp, fwd: -Math.sin(g.yaw) * g.s.vx - Math.cos(g.yaw) * g.s.vz, side: Math.cos(g.yaw) * g.s.vx - Math.sin(g.yaw) * g.s.vz, climb: g.s.climb, ground: g.s.ground, aim: aiming, healing: me.hl, reload: me.rl }); body.body.pose(dt, body); if (mode === MODE.GROUND && g.s.ground && sp > 2.6 && Math.floor(body.body.phase / Math.PI) !== g.foot) { g.foot = Math.floor(body.body.phase / Math.PI); sfx.foot(1.5, 0, g.s.y > world.height(g.s.x, g.s.z) + .05); } }
+    if (body) { const sp = Math.hypot(g.s.vx, g.s.vz); Object.assign(body, pos, { yaw: g.yaw, pitch: g.pitch, crouch: g.s.crouch, mode, gun: gun ?? '', speed: sp, fwd: -Math.sin(g.yaw) * g.s.vx - Math.cos(g.yaw) * g.s.vz, side: Math.cos(g.yaw) * g.s.vx - Math.sin(g.yaw) * g.s.vz, climb: g.s.climb, ground: g.s.ground, aim: aiming, healing: me.hl, reload: me.rl, own: true }); body.body.pose(dt, body); if (mode === MODE.GROUND && g.s.ground && sp > 2.6 && Math.floor(body.body.phase / Math.PI) !== g.foot) { g.foot = Math.floor(body.body.phase / Math.PI); sfx.foot(1.5, 0, g.s.y > world.height(g.s.x, g.s.z) + .05); } }
   } else { let e = g.ents.get(g.spec); if (!e?.live && now() - g.deadAt > 1.5) { nextSpec(); e = g.ents.get(g.spec); } if (e?.live) { pos.x = e.x; pos.y = e.y; pos.z = e.z; mode = e.mode; } g.eye += ((e?.crouch ? 1.05 : 1.58) - g.eye) * (1 - Math.exp(-14 * dt)); if (g.watched !== g.spec) { g.watched = g.spec; g.rig.reset(); } }
   const onFoot = mode === MODE.GROUND && !(alive ? g.s.climb : g.ents.get(g.spec)?.climb), ey = g.rig.feet(world, { ...pos, ground: alive ? g.s.ground : g.ents.get(g.spec)?.ground }, onFoot, dt) + g.eye; let dist = 0;
   if (scoped) camera.position.set(pos.x, ey, pos.z);

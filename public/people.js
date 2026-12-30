@@ -1,7 +1,7 @@
 // The people, built in code: a body described by distance to its surface, turned into one smooth skin,
 // and moved by a skeleton that plants the feet on the ground and keeps both hands on the gun.
 import { OUTFITS, MODE } from '/shared/data.js';
-import { Rig } from '/shared/camera.js';
+import { Rig, Spring, wrap } from '/shared/camera.js';
 
 // ---------------------------------------------------------------- shapes, as distances
 const { min, max, abs, sqrt, hypot, sin, cos, PI } = Math, clamp = (v, a, b) => v < a ? a : v > b ? b : v, mixn = (a, b, k) => a + (b - a) * k, smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -226,8 +226,10 @@ export function createPeople({ THREE: T, scene, camera, world, low, gunGeo, soli
     outfit %= OUTFITS.length; const tone = id % 4, root = new T.Group(), bones = REST.map(p => { const b = new T.Bone(); b.position.set(...p); return b; }), body = new T.SkinnedMesh(shape(outfit, tone, 0), material);
     root.add(body, ...bones); root.updateMatrixWorld(true); body.bind(new T.Skeleton(bones), new T.Matrix4()); body.castShadow = body.receiveShadow = true; body.boundingSphere = new T.Sphere(new V(0, 1, 0), 1.7);
     const gun = new T.Mesh(gunGeo('chidiya'), solid); gun.castShadow = gun.receiveShadow = true; root.add(gun); const chute = chuteOf(outfit); chute.visible = false; root.add(chute); scene.add(root);
-    const P = bones.map(b => b.position), B = bones.map(b => b.quaternion), oldP = P.map(p => p.clone()), oldQ = B.map(q => q.clone()), rig = new Rig(), feetY = [0, 0], goal = [new V(), new V()], footQ = [new Q(), new Q()], hold = new V(), holdQ = new Q(), poleV = new V(), u1 = new V(), u2 = new V();
-    let phase = id % 7, gid = '', kindWas = '', mix = 0, punch = 0, open = 0, sf = 0, ss = 0, crouch = 0, aim = 0, sprint = 0, land = 0, airT = 0, climbT = 0, rl = 0;
+    const P = bones.map(b => b.position), B = bones.map(b => b.quaternion), oldP = P.map(p => p.clone()), oldQ = B.map(q => q.clone()), rig = new Rig(), feetY = [0, 0], gait = [{}, {}], goal = [new V(), new V()], footQ = [new Q(), new Q()], hold = new V(), holdQ = new Q(), poleV = new V(), u1 = new V(), u2 = new V();
+    const facing = new Spring(), nod = new Spring(), low1 = new Spring(), aim1 = new Spring(), run1 = new Spring(), load1 = new Spring(), arm1 = new Spring(), long1 = new Spring(), way = new Spring(1), sx = new Spring(), sz = new Spring(), sink = new Spring(), foot = [new Spring(), new Spring()];
+    let phase = id % 7, gid = '', kindWas = '', mix = 0, whole = true, punch = 0, open = 0, sf = 0, ss = 0, land = 0, airT = 0, climbT = 0, seen = -9, dirn = 1;
+    const freeze = all => { whole = all || (mix > 0 && whole); mix = 1; P.forEach((p, i) => { oldP[i].copy(p); oldQ[i].copy(B[i]); }); }; // blend from the pose on screen, all of it or only the arms
     const leg = (i, goalV, pole, fq) => { bend(P[SHIN[i]], P[THIGH[i]], goalV, THIGHL, SHINL, pole); P[FOOT[i]].copy(goalV); frameOf(B[THIGH[i]], u1.subVectors(P[SHIN[i]], P[THIGH[i]]), pole).multiply(R.thigh[i]); frameOf(B[SHIN[i]], u1.subVectors(goalV, P[SHIN[i]]), pole).multiply(R.shin[i]); B[FOOT[i]].copy(fq); };
     const arm = (i, W, pole, hq) => { // the wrist goes to W; hq is how the hand is turned, or nothing to hang from the forearm
       bend(P[FORE[i]], P[ARM[i]], W, UP, LOWER, pole); P[HAND[i]].copy(W); poleV.copy(t1); frameOf(B[ARM[i]], u1.subVectors(P[FORE[i]], P[ARM[i]]), poleV).multiply(R.arm[i]); frameOf(B[FORE[i]], u1.subVectors(W, P[FORE[i]]), poleV).multiply(R.arm[i]);
@@ -240,30 +242,47 @@ export function createPeople({ THREE: T, scene, camera, world, low, gunGeo, soli
     return {
       root, get phase() { return phase; }, punch() { punch = 1; }, muzzle: out => gun.localToWorld(out.set(0, .06, gid === 'garud' ? -1.2 : gid === 'chidiya' ? -.3 : -.85)),
       dispose() { scene.remove(root); body.skeleton.dispose(); },
-      pose(dt, e) { // e: x y z yaw pitch crouch mode gun(id or '') speed fwd side ground aim healing reload climb
+      pose(dt, e) { // e: x y z yaw pitch crouch mode gun(id or '') speed fwd side ground aim healing reload climb, own: the person playing
         const now = performance.now() / 1000, dx = e.x - camera.position.x, dz = e.z - camera.position.z, away = hypot(dx, dz), near = away < (low ? 22 : 45), ease = k => 1 - Math.exp(-k * dt), walkMode = e.mode === MODE.GROUND;
         const g = shape(outfit, tone, (far => { let l = NEARBY.findIndex(d => far < d); return l < 0 ? NEARBY.length : l; })(away * camera.fov / 65)); if (body.geometry !== g) body.geometry = g;
-        const y = near ? rig.feet(world, e, walkMode && !e.climb, dt) : (rig.reset(), e.y); root.position.set(e.x, y, e.z); root.rotation.y = e.yaw;
+        const y = near ? rig.feet(world, e, walkMode && !e.climb, dt) : (rig.reset(), e.y), fresh = now - seen > .5; seen = now;
+        // Others can turn round between two pictures: the body follows with some weight. The person playing turns with the mouse.
+        if (fresh) { mix = 0; kindWas = ''; facing.set(e.yaw); nod.set(e.pitch); foot.forEach(f => f.set(y)); sink.set(0); sf = ss = 0; sx.set(0); sz.set(0); } else if (e.own) { facing.set(e.yaw); nod.set(e.pitch); }
+        const w = e.aim ? 18 : 12, yaw = facing.turn(e.yaw, w, dt), pitch = nod.to(e.pitch, w, dt), off = yaw - e.yaw, co = cos(off), si = sin(off), fwd = e.fwd * co - (e.side ?? 0) * si, side = e.fwd * si + (e.side ?? 0) * co;
+        root.position.set(e.x, y, e.z); root.rotation.y = yaw;
         const kindNow = e.climb ? 'climb' : e.mode === MODE.FALL ? 'fall' : e.mode === MODE.CHUTE ? 'chute' : e.ground ? 'walk' : airT > .09 ? 'air' : 'walk'; airT = walkMode && !e.ground ? airT + dt : 0;
-        if (kindNow !== kindWas) { if (kindNow === 'walk' && kindWas) land = kindWas === 'climb' ? .3 : 1; if (kindNow === 'climb') climbT = 0; if (kindWas) { mix = 1; P.forEach((p, i) => { oldP[i].copy(p); oldQ[i].copy(B[i]); }); } kindWas = kindNow; }
-        sf += (e.fwd - sf) * ease(11); ss += ((e.side ?? 0) - ss) * ease(11); const sp = hypot(sf, ss), ground = kindNow === 'walk', go = ground ? smooth(.15, 1.1, sp) : 0, run = clamp((sp - 2.6) / 4, 0, 1);
-        const g2 = e.healing || !walkMode || e.climb ? '' : e.gun; if (g2 !== gid) { gid = g2; if (gid) gun.geometry = gunGeo(gid); mix = max(mix, .6); P.forEach((p, i) => { oldP[i].copy(p); oldQ[i].copy(B[i]); }); } gun.visible = !!gid;
-        crouch += ((e.crouch && !e.climb ? 1 : 0) - crouch) * ease(13); aim += ((e.aim ? 1 : 0) - aim) * ease(14); sprint += ((sf > 5.4 && !e.aim ? 1 : 0) - sprint) * ease(9); rl += ((e.reload ? 1 : 0) - rl) * ease(10); punch = max(0, punch - dt * 3.6); land = max(0, land - dt * 4);
-        const cycle = .92 + .5 * sp, duty = clamp(.95 / cycle, .24, .62); phase += dt * 2 * PI * sp / cycle; const step = phase / (2 * PI), breathe = sin(now * 1.7 + id), c1 = cos(phase), armed = gid ? 1 : 0;
+        if (kindNow !== kindWas) { if (kindNow === 'walk' && kindWas) land = kindWas === 'climb' ? .3 : 1; if (kindNow === 'climb') climbT = 0; if (kindWas) freeze(true); kindWas = kindNow; }
+        sf += (fwd - sf) * ease(11); ss += (side - ss) * ease(11); const sp = hypot(sf, ss), ground = kindNow === 'walk', go = ground ? smooth(.15, 1.1, sp) : 0, run = clamp((sp - 2.6) / 4, 0, 1);
+        const g2 = e.healing || !walkMode || e.climb ? '' : e.gun; if (g2 !== gid) { gid = g2; if (gid) gun.geometry = gunGeo(gid); if (!fresh) freeze(false); } gun.visible = !!gid;
+        const crouch = low1.to(e.crouch && !e.climb ? 1 : 0, 15, dt), aim = aim1.to(e.aim ? 1 : 0, 20, dt), sprint = run1.to(sf > 5.4 && !e.aim ? 1 : 0, 13, dt), rl = load1.to(e.reload ? 1 : 0, 14, dt);
+        if (sf < -.6) dirn = -1; else if (sf > -.2) dirn = 1; const ahead = way.to(dirn, 13, dt); // 1 going forwards, -1 backwards
+        punch = max(0, punch - dt * 3.6); land = max(0, land - dt * 4);
+        const cycle = .92 + .5 * sp, duty = clamp(.95 / cycle, .24, .62); phase += dt * 2 * PI * sp / cycle; const step = phase / (2 * PI), breathe = sin(now * 1.7 + id), c1 = cos(phase), armed = arm1.to(gid ? 1 : 0, 14, dt), long = long1.to(gid && gid !== 'chidiya' ? 1 : 0, 14, dt);
+
+        // One stride: a foot stays put on the ground while the body goes over it, then swings through. It leaves and lands with
+        // much of the speed of the ground, or it would seem to stop and start.
+        const m = sp > .05 ? go / sp : 0, toX = sx.to(ss * m, 17, dt), toZ = sz.to(-sf * m, 17, dt), stride = min(1, hypot(toX, toZ)), A = cycle * duty / 2, push = .55 + run * .35, heel = .22 * (1 - run * .5), fling = min(2 * (1 - duty) / duty, 3.1);
+        for (let i = 0; i < 2; i++) {
+          const f = gait[i], a = step + (i ? 0 : .5), u = a - Math.floor(a);
+          if (u < duty) { const t = u / duty; f.off = A * (1 - 2 * t); f.lift = 0; f.tip = heel * (1 - smooth(0, .3, t)) - smooth(.5, 1, t) * push; f.bears = 1; } // on the ground: heel first, toes last
+          else { const t = (u - duty) / (1 - duty); f.off = A * (2 * t * t * (3 - 2 * t) - 1 - fling * t * (1 - t) * (1 - 2 * t)); f.lift = sin(PI * Math.pow(t, .75)) ** 1.4 * (.09 + run * .27) * (1 - crouch * .35); f.tip = mixn(-push, heel, smooth(.15, .95, t)) - run * .3 * sin(PI * t) ** 2 * (1 - t); f.bears = 1 - smooth(0, .3, t) + smooth(.7, 1, t); }
+          f.tip *= stride; f.lift *= stride; f.x = toX * f.off; f.z = toZ * f.off;
+        }
 
         // Hips, back and head
-        const thump = sin(land * PI) * .07, bob = go * (.016 + .024 * run) * -cos(2 * (phase - PI * duty)); let dip = 0;
-        if (ground && near) for (let i = 0; i < 2; i++) { // how much higher or lower the ground is under each foot
-          const s = S[i], px = s * .1, a = step + (i ? 0 : .5), u = a - Math.floor(a), off = go * cycle * duty / 2 * (u < duty ? 1 - 2 * u / duty : 1), fx = px + (sp > .1 ? ss / sp * off : 0), fz = -(sp > .1 ? sf / sp * off : 0), sy = sin(e.yaw), cy = cos(e.yaw), wx = e.x + cy * fx + sy * fz, wz = e.z - sy * fx + cy * fz, fl = world.floor(wx, wz, e.y + .52);
-          const want = fl < e.y - .55 ? 0 : clamp(fl - y, -.45, .5); feetY[i] += (want - feetY[i]) * ease(20);
-        } else feetY[0] = feetY[1] = 0;
-        dip = min(0, feetY[0], feetY[1]) * .85;
-        const twist = go * .13 * c1 * (sf < -.3 ? -1 : 1), aside = clamp(-ss / (abs(sf) + abs(ss) + .6), -1, 1) * .5 * (sf < -.3 ? -1 : 1) * go, stance = armed * (1 - go) * .22, fall = kindNow === 'fall', hang = kindNow === 'chute', climb = kindNow === 'climb';
-        const lean = fall ? 1.32 : hang ? -.06 : climb ? .22 : .045 + go * .02 * sp * (sf < -.3 ? -.6 : 1) + sprint * .1 + crouch * .5 + (kindNow === 'air' ? .1 : 0) + armed * aim * .05;
+        const thump = sin(land * PI) * .07, bob = go * (.016 + .024 * run) * -cos(2 * (phase - PI * duty)); let deep = 0;
+        for (let i = 0; i < 2; i++) { // how much higher or lower the ground is under each foot, which keeps its height in the world while the body moves on
+          if (!ground || !near) { foot[i].set(y); feetY[i] = 0; continue; }
+          const f = gait[i], fx = S[i] * .1 + f.x, sy = sin(yaw), cy = cos(yaw), d = world.floor(e.x + cy * fx + sy * f.z, e.z - sy * fx + cy * f.z, y + .62) - y;
+          foot[i].to(y + clamp(d, -.45, .5) * smooth(-1.05, -.55, d) * (1 - smooth(.5, .62, d)), 24, dt); feetY[i] = clamp(foot[i].x - y, -.5, .55); deep = min(deep, feetY[i] * f.bears);
+        }
+        const dip = sink.to(deep * .85, 14, dt);
+        const twist = go * .13 * c1 * ahead, aside = clamp(-ss / (abs(sf) + abs(ss) + .6), -1, 1) * .5 * ahead * go, stance = armed * (1 - go) * .22, fall = kindNow === 'fall', hang = kindNow === 'chute', climb = kindNow === 'climb';
+        const lean = fall ? 1.32 : hang ? -.06 : climb ? .22 : .045 + go * .02 * sp * (.2 + .8 * ahead) + sprint * .1 + crouch * .5 + (kindNow === 'air' ? .1 : 0) + armed * aim * .05;
         P[HIPS].set(go * (1 - run) * .022 * cos(phase - PI * duty) + (1 - go) * .008 * sin(now * .6 + id), .95 - .018 - run * .03 - crouch * .47 - thump + bob + dip + (fall ? .02 : 0), crouch * .07 + lean * .03);
-        turn(B[HIPS], -lean * (fall ? 1 : .45), twist + aside - stance, go * .035 * sin(phase - PI * duty + PI / 2)); const chestYaw = -twist * (armed ? .35 : 1.1) - armed * (gid === 'chidiya' ? .06 : .42) * (1 - sprint * .5) + aside * .3;
-        turn(B[CHEST], -lean + breathe * .008 + (gid ? e.pitch * .32 : 0) + punch * -.1, chestYaw + punch * .35, 0); B[SPINE].copy(B[HIPS]).slerp(B[CHEST], .5);
-        const look = fall ? -.35 : clamp(e.pitch * .75, -.75, .75) - (1 - run) * .02; turn(B[HEAD], look - crouch * .05, chestYaw * .12 * (1 - aim), armed * aim * -.12); B[NECK].copy(B[CHEST]).slerp(B[HEAD], .5);
+        turn(B[HIPS], -lean * (fall ? 1 : .45), twist + aside - stance, go * .035 * sin(phase - PI * duty + PI / 2)); const chestYaw = -twist * mixn(1.1, .35, armed) - (armed * .06 + long * .36) * (1 - sprint * .5) + aside * .3;
+        turn(B[CHEST], -lean + breathe * .008 + armed * pitch * .32 + punch * -.1, chestYaw + punch * .35, 0); B[SPINE].copy(B[HIPS]).slerp(B[CHEST], .5);
+        const look = fall ? -.35 : clamp(pitch * .75, -.75, .75) - (1 - run) * .02; turn(B[HEAD], look - crouch * .05, chestYaw * .12 * (1 - aim), armed * aim * -.12); B[NECK].copy(B[CHEST]).slerp(B[HEAD], .5);
         P[SPINE].copy(G.spine).applyQuaternion(B[HIPS]).add(P[HIPS]); P[CHEST].copy(G.chest).applyQuaternion(B[SPINE]).add(P[SPINE]); P[NECK].copy(G.neck).applyQuaternion(B[CHEST]).add(P[CHEST]); P[HEAD].copy(G.head).applyQuaternion(B[NECK]).add(P[NECK]);
         for (let i = 0; i < 2; i++) { P[ARM[i]].copy(G.arm[i]).applyQuaternion(B[CHEST]).add(P[CHEST]); P[ARM[i]].y += breathe * .003; P[THIGH[i]].copy(G.leg[i]).applyQuaternion(B[HIPS]).add(P[HIPS]); }
 
@@ -271,11 +290,8 @@ export function createPeople({ THREE: T, scene, camera, world, low, gunGeo, soli
         for (let i = 0; i < 2; i++) {
           const s = S[i], F = goal[i], fq = footQ[i];
           if (ground) {
-            const a = step + (i ? 0 : .5), u = a - Math.floor(a), A = cycle * duty / 2; let off, lift = 0, tip = 0;
-            if (u < duty) { const t = u / duty; off = A * (1 - 2 * t); tip = t < .15 ? (1 - t / .15) * .22 * (1 - run * .5) : -smooth(.55, 1, t) * (.55 + run * .35); } // on the ground: heel first, toes last
-            else { const t = (u - duty) / (1 - duty), q = t * t * (3 - 2 * t); off = A * (2 * q - 1); lift = sin(PI * Math.pow(t, .8)) * (.09 + run * .27) * (1 - crouch * .35); tip = mixn(-(.55 + run * .6), .22, smooth(.15, .9, t)); }
-            off *= go; tip *= go; const m = sp > .05 ? 1 / sp : 0, wide = .1 - run * .035 + crouch * .035 * (1 - go) + armed * (1 - go) * .03, stand = (1 - go) * (armed ? (i ? .12 : -.13) : (i ? -.03 : .02)) + crouch * (1 - go) * (i ? .16 : -.12), kneel = crouch * (1 - go) * (i ? 1 : 0);
-            F.set(s * wide + ss * m * off, .088 + lift * go + feetY[i] + (tip < 0 ? sin(-tip) * .13 : 0) + kneel * .07, .012 + stand - sf * m * off); fq.setFromAxisAngle(AY, aside * .6 - s * .12 - stance * (i ? 1.6 : .2)).multiply(q0.setFromAxisAngle(AX, tip - kneel * .75));
+            const { tip, lift, x: gx, z: gz } = gait[i], wide = .1 - run * .035 + crouch * .035 * (1 - go) + armed * (1 - go) * .03, stand = (1 - go) * mixn(i ? -.03 : .02, i ? .12 : -.13, armed) + crouch * (1 - go) * (i ? .16 : -.12), kneel = crouch * (1 - go) * (i ? 1 : 0);
+            F.set(s * wide + gx, .088 + lift + feetY[i] + (tip < 0 ? sin(-tip) * .13 : 0) + kneel * .07, .012 + stand + gz); fq.setFromAxisAngle(AY, aside * .6 - s * .12 - stance * (i ? 1.6 : .2)).multiply(q0.setFromAxisAngle(AX, tip - kneel * .75));
             leg(i, F, hold.set(s * (.12 + crouch * .16) + sin(-aside), 0, -1), fq);
           } else {
             const w = sin(now * (hang ? 1.6 : 2.3) + i * 2.2 + id) * .07; let th, kn, sp2 = .08; if (hang) { th = .22 + i * .18 + w; kn = .45 + i * .15; } else if (fall) { th = -1.32 - .28 + w; kn = .75 + w; sp2 = .3; } else if (climb) { th = .55 + .75 * sin(climbT * 11 + i * PI); kn = 1.25 + .45 * sin(climbT * 11 + i * PI); } else { th = i ? .25 : .95; kn = i ? .95 : 1.15; }
@@ -287,19 +303,19 @@ export function createPeople({ THREE: T, scene, camera, world, low, gunGeo, soli
         climbT += dt;
         if (gid) {
           const pistol = gid === 'chidiya', a = aim, r = 1 - a, pumpT = now * 7, sway = go * (.012 + .02 * run);
-          holdQ.setFromAxisAngle(AY, sprint * .75 + r * .07).multiply(q0.setFromAxisAngle(AX, e.pitch * (1 - sprint * .8) - sprint * .5 - r * (pistol ? .12 : .05 + go * .13) - rl * -.22 + sin(phase * 2) * sway * .8)).multiply(q0.setFromAxisAngle(AZ, rl * .35 + sprint * .15));
-          t2.set(mixn(pistol ? .06 : .1, pistol ? .015 : .072, a) + cos(phase) * sway - sprint * .05, mixn(-.085, pistol ? .06 : .045, a) + abs(sin(phase)) * sway - sprint * .1, HOLD[gid] + r * .02 + sprint * .06 + rl * .05).applyAxisAngle(AX, e.pitch * (1 - sprint * .8)); gun.position.set(P[CHEST].x * .5, mixn(P[ARM[0]].y, P[ARM[1]].y, .5), (P[ARM[0]].z + P[ARM[1]].z) / 2).add(t2); gun.quaternion.copy(holdQ);
+          holdQ.setFromAxisAngle(AY, sprint * .75 + r * .07).multiply(q0.setFromAxisAngle(AX, pitch * (1 - sprint * .8) - sprint * .5 - r * (pistol ? .12 : .05 + go * .13) - rl * -.22 + sin(phase * 2) * sway * .8)).multiply(q0.setFromAxisAngle(AZ, rl * .35 + sprint * .15));
+          t2.set(mixn(pistol ? .06 : .1, pistol ? .015 : .072, a) + cos(phase) * sway - sprint * .05, mixn(-.085, pistol ? .06 : .045, a) + abs(sin(phase)) * sway - sprint * .1, HOLD[gid] + r * .02 + sprint * .06 + rl * .05).applyAxisAngle(AX, pitch * (1 - sprint * .8)); gun.position.set(P[CHEST].x * .5, mixn(P[ARM[0]].y, P[ARM[1]].y, .5), (P[ARM[0]].z + P[ARM[1]].z) / 2).add(t2); gun.quaternion.copy(holdQ);
           const [w1, h1] = grip(1, u1.set(0, -.052, .0).applyQuaternion(holdQ).add(gun.position).clone(), new V(-.1, -.1, -1).applyQuaternion(holdQ), new V(0, cos(TILT[gid]), -sin(TILT[gid])).applyQuaternion(holdQ).normalize(), new V()); arm(1, w1, u2.set(.55, -1, .3), h1);
           const mag = rl * (.5 + .5 * sin(pumpT)), f = FOREGRIP[gid], at = u1.set(f[0], f[1] - mag * .2 - rl * .05, f[2] + (pistol ? 0 : rl * .13 + sprint * .13)).applyQuaternion(holdQ).add(gun.position).clone();
           const [w0, h0] = pistol ? grip(0, at.add(t2.set(-.02, -.012, -.006).applyQuaternion(holdQ)), new V(.35, -.05, -1).applyQuaternion(holdQ), new V(0, 1, -.2).applyQuaternion(holdQ).normalize(), new V()) : grip(0, at, new V(.85, .55, -.35).applyQuaternion(holdQ), new V(0, 0, -1).applyQuaternion(holdQ), new V()); arm(0, w0, u2.set(-.5, -1, .1), h0);
         } else if (hang) for (let i = 0; i < 2; i++) { const [w, h] = grip(i, u1.set(S[i] * .27, 1.93, 0).clone(), new V(-S[i] * .2, 1, -.25), new V(-S[i], 0, -.2).normalize(), new V()); arm(i, w, u2.set(S[i], -.2, .15), h); }
         else if (fall) for (let i = 0; i < 2; i++) { const s = S[i], w = sin(now * 3.1 + i * 1.7 + id) * .04; hold.copy(P[ARM[i]]).add(t2.set(s * .33, .1 + w, -.3)); arm(i, hold, u2.set(s, -.5, .4), null); }
         else if (climb) { // hands on top of whatever is in front
-          const fx = e.x - sin(e.yaw) * .5, fz = e.z - cos(e.yaw) * .5, top = clamp(world.floor(fx, fz, e.y + 2.25) - y, .15, 1.95); for (let i = 0; i < 2; i++) { hold.set(S[i] * .23, top + .05, -.42); arm(i, hold, u2.set(S[i] * .8, .1, .7), null); }
+          const fx = e.x - sin(yaw) * .5, fz = e.z - cos(yaw) * .5, top = clamp(world.floor(fx, fz, e.y + 2.25) - y, .15, 1.95); for (let i = 0; i < 2; i++) { hold.set(S[i] * .23, top + .05, -.42); arm(i, hold, u2.set(S[i] * .8, .1, .7), null); }
         } else if (e.healing) { const up = .5 + .5 * sin(now * 3.4); hold.set(.07, P[HEAD].y - .02 - (1 - up) * .16, P[HEAD].z - .2 - (1 - up) * .07); arm(1, hold, u2.set(.8, -1, .1), null); hold.set(-.05, P[CHEST].y + .02, P[CHEST].z - .3); arm(0, hold, u2.set(-.7, -1, .2), null); }
-        else { const amp = go * (.3 + .5 * run) * (sf < -.3 ? -.6 : 1), air = kindNow === 'air' ? 1 : 0; for (let i = 0; i < 2; i++) { const a = (i ? -1 : 1) * c1 * amp + .06 + air * (i ? .5 : .2), hit = i ? punch : punch * .35; swing(i, a + hit * 1.35, .28 + go * (.25 + run * 1.05) + crouch * .5 + air * .7 - punch * (i ? .1 : -1.2), .17 + air * .45 + crouch * .1); } }
+        else { const amp = go * (.3 + .5 * run) * (.2 + .8 * ahead), air = kindNow === 'air' ? 1 : 0; for (let i = 0; i < 2; i++) { const a = (i ? -1 : 1) * c1 * amp + .06 + air * (i ? .5 : .2), hit = i ? punch : punch * .35; swing(i, a + hit * 1.35, .28 + go * (.25 + run * 1.05) + crouch * .5 + air * .7 - punch * (i ? .1 : -1.2), .17 + air * .45 + crouch * .1); } }
 
-        if (mix > 0) { mix = max(0, mix - dt * 5.5); const k = mix * mix * (3 - 2 * mix); if (k > 0) P.forEach((p, i) => { p.lerp(oldP[i], k); B[i].slerp(oldQ[i], k); }); }
+        if (mix > 0) { mix = max(0, mix - dt * 5); const k = mix * mix * (3 - 2 * mix); if (whole) P.forEach((p, i) => { p.lerp(oldP[i], k); B[i].slerp(oldQ[i], k); }); else { t4.subVectors(P[CHEST], oldP[CHEST]); for (let i = ARM[0]; i <= HAND[1]; i++) { P[i].lerp(t3.addVectors(oldP[i], t4), k); B[i].slerp(oldQ[i], k); } } }
         chute.visible = hang; open = hang ? min(1, open + dt * 2) : 0; if (hang) { const w = 1 - .8 * (1 - open) ** 3; chute.scale.set(w, 1, w); chute.rotation.z = sin(now / .7 + id) * .06; }
       },
     };

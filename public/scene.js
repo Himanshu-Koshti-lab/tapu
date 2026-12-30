@@ -87,7 +87,7 @@ export function createScene(canvas, world, low) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
-  sky.frustumCulled = false; scene.add(sky);
+  sky.name = 'sky'; sky.frustumCulled = false; sky.renderOrder = .9; scene.add(sky); // after everything solid, to paint only where it shows
 
   // ---- ground
   {
@@ -106,7 +106,7 @@ export function createScene(canvas, world, low) {
       if (i < SEGS && j < SEGS) idx.push(n, n + W, n + 1, n + 1, n + W, n + W + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.ground() })); m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.ground() })); m.name = 'ground'; m.receiveShadow = true; m.renderOrder = .5; scene.add(m); // after what stands on it
   }
 
   // ---- sea
@@ -309,7 +309,7 @@ export function createScene(canvas, world, low) {
   const bombs = new Map(), bombGeo = cached('lbomb', () => merge(LOOT_PARTS.bomb));
   function setBombs(list) { const on = new Set(); for (const [id, x, y, z] of list || []) { on.add(id); let b = bombs.get(id); if (!b) { b = new THREE.Mesh(bombGeo, solid); scene.add(b); bombs.set(id, b); b.position.set(x, y, z); } b.userData.to = [x, y, z]; } for (const [id, b] of bombs) if (!on.has(id)) { scene.remove(b); bombs.delete(id); } }
 
-  let T = 0, wetness = 0, lootT = 0, odd = false, slow = 0, scale = 1, settle = 0; const focus = new V3();
+  let T = 0, wetness = 0, lootT = 0, odd = false, scale = 1; const focus = new V3();
   function update(dt, o) { // o: focus point, storm {x,z,r} or null, inside storm
     T += dt; time.value = T; for (const f of spin) f(T); focus.set(o.x, o.y, o.z);
     sun.position.copy(focus).addScaledVector(SUN, 150); sun.target.position.copy(focus); sky.position.copy(camera.position);
@@ -324,15 +324,48 @@ export function createScene(canvas, world, low) {
     for (const f of flashes) if (f.s.visible && (f.l -= dt) <= 0) f.s.visible = false; lamp.intensity *= Math.exp(-22 * dt);
     for (const b of bombs.values()) { const [x, y, z] = b.userData.to, k = 1 - Math.exp(-25 * dt); b.position.x += (x - b.position.x) * k; b.position.y += (y - b.position.y) * k; b.position.z += (z - b.position.z) * k; b.rotation.x += dt * 9; if (Math.random() < .5) puff(b.position.x, b.position.y + .2, b.position.z, [0xffe28a, 0xff9a3c], 1, { speed: .8, size: .08, life: .3 }); }
   }
-  // Trade sharpness for smoothness when the graphics chip cannot keep up, and take it back when it can.
-  const top = renderer.getPixelRatio();
-  function pace(dt) {
-    if (dt > .09 || document.hidden) return; slow += (dt * 1000 - slow) * .05; if ((settle += dt) < 1) return;
-    const to = slow > 20 ? scale * .87 : slow < 12.5 ? scale * 1.08 : scale, v = Math.min(1, Math.max(low ? .6 : .55, to)); if (Math.abs(v - scale) < .02) return; scale = v; settle = 0; renderer.setPixelRatio(top * scale); resize();
+  // An even rhythm looks smoother than more pictures at uneven times. So when some come late, give up a little sharpness,
+  // and on a fast screen draw only every second or third time, down this list one step after the other. Going back up is a
+  // guess, as the screen never shows more than it can: try it now and then, and less often each time it turns out wrong.
+  const top = renderer.getPixelRatio(), least = low ? .6 : .5, SHARP = [1, .9, .8, .7, .6, .5].filter(v => v >= least), LEVELS = [1, 2, 3].flatMap(every => SHARP.map(sharp => ({ every, sharp })));
+  let beat = 0, other = 0, level = 0, before = 0, steady = 0, raw = [], drawn = 0, late = 0, rest = 1000, good = 0, wait = 6, tried = false, from = null, deaf = 0, calm = false;
+  const find = (every, sharp) => LEVELS.findIndex(l => l.every === every && l.sharp === sharp), fits = l => l.every === 1 || beat * l.every < 21; // never fewer than 48 a second
+  const down = n => { const l = LEVELS[n], i = l.every === 1 && l.sharp <= .8 && fits(LEVELS[find(2, 1)]) ? find(2, 1) : n + 1; return LEVELS[i] && fits(LEVELS[i]) ? i : n; }; // every second time and sharp beats every time and blurred
+  const up = n => n === find(2, 1) ? calm ? n : find(1, .8) : Math.max(0, n - 1); // calm: every time was too much before, and changing to and fro shows
+  function go(n) { if (n === level) return; level = n; rest = 600; if (LEVELS[n].sharp !== scale) { scale = LEVELS[n].sharp; renderer.setPixelRatio(top * scale); resize(); } }
+  // The time between two refreshes of the screen: the one that all gaps are most nearly multiples of, as drawing may skip
+  // some. The clock we are given wobbles by a few ms, but not over a whole second, so then take the average.
+  function rhythm(gaps) {
+    const mid = [...gaps].sort((p, q) => p - q)[gaps.length >> 1], total = gaps.reduce((p, q) => p + q, 0), times = (g, b) => Math.max(1, Math.round(g / b));
+    const miss = b => gaps.reduce((n, g) => n + Math.abs(g / b - times(g, b)), 0) / gaps.length; let best = beat && miss(beat) < .24 ? beat : 0; // the one we know, as long as it fits
+    if (!best) for (const b of [mid, ...[60, 75, 90, 100, 120, 144, 165].map(hz => 1000 / hz)]) if (b > 3 && b < 17.5 && (!best || miss(b) < miss(best) * .6)) best = b; // no screen is slower than 60 a second; a fast one fits many gaps by chance
+    best ||= 16.7; for (let i = 0; i < 2; i++) best = total / gaps.reduce((n, g) => n + times(g, best), 0);
+    return best > 13.6 && best < 14.3 ? best / 2 : Math.min(17.5, best); // 72 a second is a 144 Hz screen with every second one missed
+  }
+  function learn(b) { if (Math.abs(b / beat - 1) > .15) calm = false; beat = b; other = 0; go(!low && fits(LEVELS[find(2, 1)]) ? find(2, 1) : LEVELS[level].every === 1 ? level : 0); }
+  /** Call this first every time the screen is ready, with its time in ms. Returns the seconds to move everything on by, or 0 to leave this
+   * picture out. They are whole refreshes of the screen: moving by the wobbling clock itself makes everything that runs shake. */
+  function pace(ms) {
+    const gap = ms - before, was = steady; before = ms;
+    if (gap > 90 || document.hidden) { steady = ms; rest = 600; raw = []; drawn = late = 0; return Math.min(.1, gap / 1000); }
+    raw.push(gap); const every = LEVELS[level].every, e = beat && (ms - steady) / beat; if (every > 1 && beat && e < every - .5) return 0;
+    const n = Math.abs(e - every) < .8 ? every : Math.max(1, Math.round(e));
+    if (beat) { steady += n * beat; steady += (ms - steady) * .05; if (Math.abs(ms - steady) > Math.max(12, beat * 1.5)) steady = ms; } else steady = ms;
+    const step = Math.max(1, steady - was); drawn += step; if (beat && n > every) late += step; if (drawn < 700) return step / 1000;
+    let now = rhythm(raw); const part = late / drawn, busy = (rest -= drawn) > 0; raw = []; drawn = late = 0;
+    const skips = Math.round(now / beat); if (skips > 1 && Math.abs(now / skips / beat - 1) < .05) now /= skips; // the same screen, with drawing too slow for it
+    if (!beat || Math.abs(now / beat - 1) > .15) { if (!beat || ++other > 1) learn(now); return step / 1000; } // twice in a row: the window went to another screen
+    other = 0; beat += (now - beat) * .3; if (busy) return step / 1000;
+    if (part > (--deaf > 0 ? .35 : .1)) { // one late in twenty
+      if (tried) wait = Math.min(240, wait * 2); good = 0; tried = false;
+      if (from && level > from.level && part < .35 && part > from.part * .6) { go(from.level); from = null; deaf = 60; } // it did not help: the odd late one has another cause, so rather stay sharp
+      else { if (!from || level <= from.level) from = { level, part }; go(part > .6 ? down(down(level)) : down(level)); if (every === 1 && LEVELS[level].every > 1) { calm = true; from = null; } }
+    } else if (++good >= wait) { good = 0; tried = level > 0; go(up(level)); } else if (good > 3) { tried = false; from = null; }
+    return step / 1000;
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); puffs.material.uniforms.px.value = h * renderer.getPixelRatio() * .7; }
   addEventListener('resize', resize); resize();
-  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, render: () => renderer.render(scene, camera) };
+  return { THREE, renderer, scene, camera, plane, makePerson, loot, addLoot, removeLoot, clearLoot, fx, setBombs, update, pace, get scale() { return scale; }, get every() { return LEVELS[level].every; }, /** The time of this picture, in s: performance.now() without its wobble. */ get now() { return steady / 1000; }, render: () => renderer.render(scene, camera) };
 }
 
 // The island drawn from above, for the minimap and the full map.
