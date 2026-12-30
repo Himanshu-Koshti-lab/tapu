@@ -17,14 +17,14 @@ canvas{display:block;width:100vw;height:100vh}.hud{position:fixed;text-shadow:0 
 import { buildWorld } from '/shared/world.js';
 import { TICK, MODE, GUNS, GUN_IDS } from '/shared/data.js';
 import { eyeHeight } from '/shared/physics.js';
-import { Rig } from '/shared/camera.js';
+import { Rig, Spring } from '/shared/camera.js';
 import { buildNav } from '/server/nav.js';
 import { Match } from '/server/match.js';
 import { createScene } from '/public/scene.js';
 import * as sfx from '/public/audio.js';
 const $ = id => document.getElementById(id), q = new URLSearchParams(location.search);
 const world = buildWorld(), nav = buildNav(world), S = createScene($('c'), world, false), { camera } = S;
-let m, view = [], cur = null, fly = q.has('fly'), orbit = 0, tilt = .22, zoom = 1, ended = 0, acc = 0, camYaw = 0, eye = 1.58; const rig = new Rig();
+let m, view = [], cur = null, fly = q.has('fly'), orbit = 0, tilt = .22, zoom = 1, ended = 0, acc = 0; const rig = new Rig(), camYaw = new Spring(), eye = new Spring(1.58);
 let snap = true;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -61,23 +61,23 @@ if (!cur.p.alive) next(); if (q.has('fight')) cur = view.find(v => v.p.alive && 
 
 const e = {};
 function frame(ms) {
-  const dt = Math.min(.1, (ms - (frame.last ?? ms)) / 1000); frame.last = ms; acc += dt;
+  const dt = Math.min(.1, (ms - (frame.last ?? ms)) / 1000); frame.last = ms; acc += dt; S.pace(dt);
   while (acc >= TICK) { acc -= TICK; if (!m.over) m.update(); else if (!ended) { ended = ms; const w = m.standings()[0]; $('alive').textContent = `${w.name} wins with ${w.kills} eliminations`; } events(); keep(); }
   if (ended && ms - ended > 7000) fresh(Math.random() * 1e6 | 0);
   const k = acc / TICK, at = {};
   for (const v of view) {
     const { p, a, b, body } = v; body.root.visible = p.alive && p.s.mode !== MODE.ABOARD; const o = v === cur ? at : e;
-    o.x = a.x + (b.x - a.x) * k; o.y = a.y + (b.y - a.y) * k; o.z = a.z + (b.z - a.z) * k; o.yaw = a.yaw + wrap(b.yaw - a.yaw) * k; o.pitch = b.pitch; if (!body.root.visible) continue;
-    const f = -Math.sin(p.yaw) * p.s.vx - Math.cos(p.yaw) * p.s.vz;
-    body.pose(dt, Object.assign(o, { crouch: p.s.crouch, mode: p.s.mode, gun: p.guns[p.slot]?.id ?? '', speed: Math.hypot(p.s.vx, p.s.vz), fwd: f, side: Math.cos(p.yaw) * p.s.vx - Math.sin(p.yaw) * p.s.vz, climb: p.s.climb, ground: p.s.ground, aim: p.b & 16, healing: p.healing, reload: p.reload }));
+    o.x = a.x + (b.x - a.x) * k; o.y = a.y + (b.y - a.y) * k; o.z = a.z + (b.z - a.z) * k; o.yaw = a.yaw + wrap(b.yaw - a.yaw) * k; o.pitch = a.pitch + (b.pitch - a.pitch) * k; if (!body.root.visible) continue;
+    const f = -Math.sin(o.yaw) * p.s.vx - Math.cos(o.yaw) * p.s.vz;
+    body.pose(dt, Object.assign(o, { crouch: p.s.crouch, mode: p.s.mode, gun: p.guns[p.slot]?.id ?? '', speed: Math.hypot(p.s.vx, p.s.vz), fwd: f, side: Math.cos(o.yaw) * p.s.vx - Math.sin(o.yaw) * p.s.vz, climb: p.s.climb, ground: p.s.ground, aim: p.b & 16, healing: p.healing, reload: p.reload }));
   }
   const bt = m.time + acc; S.plane.visible = bt < 30; S.plane.position.set(m.path.x + m.path.vx * bt, m.path.y, m.path.z + m.path.vz * bt);
   const air = cur.p.s.mode, dist = (air === MODE.ABOARD ? 34 : air === MODE.GROUND ? cur.p.s.climb ? .9 : 4.6 : 9) * zoom;
   if (fly) { const t = ms / 1000 * .07 + orbit; camera.position.set(Math.cos(t) * 235 * zoom, 95 * zoom, Math.sin(t) * 235 * zoom); camera.lookAt(0, 0, 0); }
   else {
-    camYaw = snap ? at.yaw : camYaw + wrap(at.yaw - camYaw) * (1 - Math.exp(-3.5 * dt)); const y = camYaw + orbit, up = air === MODE.ABOARD ? 4.4 : .12;
-    if (snap) { rig.reset(); eye = eyeHeight(cur.p.s); } eye += (eyeHeight(cur.p.s) - eye) * (1 - Math.exp(-12 * dt));
-    const v = rig.place(world, at.x, rig.feet(world, at, air === MODE.GROUND && !cur.p.s.climb, dt) + eye, at.z, y, -tilt, .5, up, dist, dt);
+    if (snap) camYaw.set(at.yaw); const y = camYaw.turn(at.yaw, 5, dt) + orbit, up = air === MODE.ABOARD ? 4.4 : .12;
+    if (snap) { rig.reset(); eye.set(eyeHeight(cur.p.s)); } eye.to(eyeHeight(cur.p.s), 14, dt);
+    const v = rig.place(world, at.x, rig.feet(world, at, air === MODE.GROUND && !cur.p.s.climb, dt) + eye.x, at.z, y, -tilt, .5, up, dist, dt, t => camYaw.after(at.yaw, 5, t) + orbit);
     camera.position.set(v.x, v.y, v.z); camera.rotation.set(-tilt, y, 0, 'YXZ'); if (v.dist < .75) cur.body.root.visible = false; snap = false;
   }
   const wet = !fly && m.fog(at) && air === MODE.GROUND; S.setBombs(m.bombs.map(b => [b.id, b.x, b.y, b.z])); S.update(dt, { x: fly ? 0 : at.x, y: at.y ?? 0, z: fly ? 0 : at.z, storm: m.storm, wet }); sfx.ambience(wet ? 1 : 0, air === MODE.FALL ? 1 : air === MODE.CHUTE ? .4 : 0); S.render();

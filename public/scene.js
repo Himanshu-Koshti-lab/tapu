@@ -87,7 +87,7 @@ export function createScene(canvas, world, low) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
-  sky.frustumCulled = false; scene.add(sky);
+  sky.name = 'sky'; sky.frustumCulled = false; sky.renderOrder = .9; scene.add(sky); // after everything solid, to paint only where it shows
 
   // ---- ground
   {
@@ -106,7 +106,7 @@ export function createScene(canvas, world, low) {
       if (i < SEGS && j < SEGS) idx.push(n, n + W, n + 1, n + 1, n + W, n + W + 1);
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.ground() })); m.receiveShadow = true; scene.add(m);
+    const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, map: TEX.ground() })); m.name = 'ground'; m.receiveShadow = true; m.renderOrder = .5; scene.add(m); // after what stands on it
   }
 
   // ---- sea
@@ -309,7 +309,7 @@ export function createScene(canvas, world, low) {
   const bombs = new Map(), bombGeo = cached('lbomb', () => merge(LOOT_PARTS.bomb));
   function setBombs(list) { const on = new Set(); for (const [id, x, y, z] of list || []) { on.add(id); let b = bombs.get(id); if (!b) { b = new THREE.Mesh(bombGeo, solid); scene.add(b); bombs.set(id, b); b.position.set(x, y, z); } b.userData.to = [x, y, z]; } for (const [id, b] of bombs) if (!on.has(id)) { scene.remove(b); bombs.delete(id); } }
 
-  let T = 0, wetness = 0, lootT = 0, odd = false, slow = 0, scale = 1, settle = 0; const focus = new V3();
+  let T = 0, wetness = 0, lootT = 0, odd = false, scale = 1; const focus = new V3();
   function update(dt, o) { // o: focus point, storm {x,z,r} or null, inside storm
     T += dt; time.value = T; for (const f of spin) f(T); focus.set(o.x, o.y, o.z);
     sun.position.copy(focus).addScaledVector(SUN, 150); sun.target.position.copy(focus); sky.position.copy(camera.position);
@@ -324,11 +324,17 @@ export function createScene(canvas, world, low) {
     for (const f of flashes) if (f.s.visible && (f.l -= dt) <= 0) f.s.visible = false; lamp.intensity *= Math.exp(-22 * dt);
     for (const b of bombs.values()) { const [x, y, z] = b.userData.to, k = 1 - Math.exp(-25 * dt); b.position.x += (x - b.position.x) * k; b.position.y += (y - b.position.y) * k; b.position.z += (z - b.position.z) * k; b.rotation.x += dt * 9; if (Math.random() < .5) puff(b.position.x, b.position.y + .2, b.position.z, [0xffe28a, 0xff9a3c], 1, { speed: .8, size: .08, life: .3 }); }
   }
-  // Trade sharpness for smoothness when the graphics chip cannot keep up, and take it back when it can.
-  const top = renderer.getPixelRatio();
+  // Trade sharpness for smoothness when the graphics chip cannot keep up. Pictures that miss their turn on the screen
+  // look like jitter long before the average gets slow, so already act when four in sixty do. Taking sharpness back is a
+  // guess, as a 60 Hz screen never shows more than 60: try it now and then, and less often each time it turns out wrong.
+  const top = renderer.getPixelRatio(), least = low ? .6 : .5; let sum = 0, count = 0, rest = 1, good = 0, wait = 4, tried = false;
   function pace(dt) {
-    if (dt > .09 || document.hidden) return; slow += (dt * 1000 - slow) * .05; if ((settle += dt) < 1) return;
-    const to = slow > 20 ? scale * .87 : slow < 12.5 ? scale * 1.08 : scale, v = Math.min(1, Math.max(low ? .6 : .55, to)); if (Math.abs(v - scale) < .02) return; scale = v; settle = 0; renderer.setPixelRatio(top * scale); resize();
+    if (dt > .09 || document.hidden || (rest -= dt) > 0) return; sum += dt * 1000; count++; if (sum < 700) return;
+    const ms = sum / count; sum = count = 0; let to = scale;
+    if (ms > 17.7) { if (tried) wait = Math.min(240, wait * 2); to = scale * (ms > 24 ? .8 : .89); good = 0; tried = false; }
+    else if (ms < 12.5) to = scale * 1.08;
+    else if (++good >= wait) { to = scale * 1.12; good = 0; tried = true; } else if (good > 3) tried = false;
+    to = Math.min(1, Math.max(least, to)); if (Math.abs(to - scale) < .02) return; scale = to; rest = .6; renderer.setPixelRatio(top * scale); resize();
   }
   function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); puffs.material.uniforms.px.value = h * renderer.getPixelRatio() * .7; }
   addEventListener('resize', resize); resize();
