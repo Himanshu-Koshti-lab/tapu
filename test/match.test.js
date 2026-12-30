@@ -58,3 +58,14 @@ test('bots climb to all the loot in the tall buildings and walk back down unhurt
   }
   assert.ok(n >= 30, `${n} spots`);
 });
+
+test('bots do not fall inside each other on the way down', () => {
+  for (const seed of [55, 7, 90, 1025, 2090]) {
+    const m = new Match({ world, nav, humans: [], mode: 'solo', total: 20, skill: 'normal', seed }), together = new Map(); let landed = 0;
+    for (let i = 0; i < 60 * 60 && landed < 20; i++) {
+      m.update(); const air = m.players.filter(p => p.alive && (p.s.mode === MODE.FALL || p.s.mode === MODE.CHUTE)); landed = m.players.filter(p => p.s.mode === MODE.GROUND || !p.alive).length;
+      air.forEach((p, a) => air.slice(a + 1).forEach(q => { if (Math.hypot(p.s.x - q.s.x, p.s.y - q.s.y, p.s.z - q.s.z) < 1.2) { const k = `${p.id} and ${q.id}`; together.set(k, (together.get(k) ?? 0) + TICK); } }));
+    }
+    assert.equal(landed, 20, `seed ${seed}: all are down within a minute`); for (const [who, secs] of together) assert.ok(secs < .3, `seed ${seed}: ${who} were in one place for ${secs.toFixed(1)} s`);
+  }
+});
