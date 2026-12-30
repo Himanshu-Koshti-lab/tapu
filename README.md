@@ -4,9 +4,9 @@ An offline battle royale for one Wi-Fi network. A laptop or an Android phone hos
 
 You fly over the island in an aeroplane, come down by parachute, search houses and four tall blocks of flats for guns, and stay ahead of the monsoon. The last player or team standing wins.
 
-**Watch the video** (61 seconds, with sound):
+**Watch the video** (56 seconds, with sound):
 
-https://github.com/user-attachments/assets/577e69ff-358f-4883-a251-6d1b3bd332d9
+https://github.com/user-attachments/assets/f5315fa0-7abc-4203-a041-c545ff01781d
 
 ![A player with a rifle between two houses, with trees and a Ferris wheel ahead](docs/screenshots/town.webp)
 

@@ -13,6 +13,9 @@ export const BOT_NAMES = ['Bittu', 'Chhotu', 'Pinky', 'Golu', 'Raju Bhai', 'Tink
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 
+// Everyone else in the air within r metres, with how far away they are.
+const flying = (m, p, r) => m.players.filter(q => q !== p && q.alive && (q.s.mode === MODE.FALL || q.s.mode === MODE.CHUTE)).map(q => [q, Math.hypot(q.s.x - p.s.x, q.s.y - p.s.y, q.s.z - p.s.z)]).filter(e => e[1] < r);
+
 export function botInput(m, p) {
   const { world, nav, rnd } = m, s = p.s, ai = p.ai, sk = SKILL[ai.skill], inp = ai.inp;
   inp.b = 0; inp.mx = inp.mz = 0; inp.a = null;
@@ -27,10 +30,12 @@ export function botInput(m, p) {
     const dx = ai.drop.x - s.x, dz = ai.drop.z - s.z, d = Math.hypot(dx, dz);
     if (s.mode === MODE.ABOARD) { // leave the plane where it passes closest to the chosen spot
       const ahead = dx * m.path.vx + dz * m.path.vz;
-      if (Math.hypot(s.x, s.z) < m.path.open - 4 && (ahead < 25 * 22 * (.4 + rnd() * .6) && (d < 95 || ahead < 0))) inp.b = BTN.JUMP;
+      if (Math.hypot(s.x, s.z) < m.path.open - 4 && (ahead < 25 * 22 * (.4 + rnd() * .6) && (d < 95 || ahead < 0)) && !flying(m, p, 8).length) inp.b = BTN.JUMP; // not on top of whoever has just left
       return inp;
     }
-    inp.yaw = yawTo(dx, dz); inp.mz = Math.min(1, d / 9);
+    let go = Math.min(1, d / 9) / (d || 1), gx = dx * go, gz = dz * go; // towards the spot, and away from anyone close by: two on the way to one place would fall inside each other
+    for (const [q, far] of flying(m, p, 6)) { const x = s.x - q.s.x, z = s.z - q.s.z, l = Math.hypot(x, z), a = p.id * 2.4, push = 1.6 * (1 - far / 6); gx += (l > .05 ? x / l : Math.sin(a)) * push; gz += (l > .05 ? z / l : Math.cos(a)) * push; }
+    inp.yaw = yawTo(gx, gz); inp.mz = Math.min(1, Math.hypot(gx, gz));
     return inp;
   }
 
