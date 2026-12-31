@@ -8,13 +8,13 @@ You fly over the island in an aeroplane, come down by parachute, search houses a
 
 https://github.com/user-attachments/assets/f5315fa0-7abc-4203-a041-c545ff01781d
 
-![A player with a rifle between two houses, with trees and a Ferris wheel ahead](docs/screenshots/town.webp)
+![A player firing a rifle across the courtyard of the old fort, in the rain](docs/screenshots/fort.webp)
 
 | Fly in by aeroplane | Drop where you like |
 | --- | --- |
-| ![A small yellow and red propeller plane coming in over the island](docs/screenshots/plane.webp) | ![Coming down by parachute towards the old fort in the middle of the island](docs/screenshots/drop.webp) |
+| ![A small yellow and red propeller plane coming in over the island](docs/screenshots/plane.webp) | ![Coming down by parachute beside the old fort, with the lighthouse ahead](docs/screenshots/drop.webp) |
 | **Fight floor by floor in the tall buildings** | **Hold the roof, if you can get up there** |
-| ![A player in front of a pink block of flats with four floors, balconies and washing on the rails](docs/screenshots/flats.webp) | ![The view from a flat roof over the town, the old fort and the lighthouse](docs/screenshots/roof.webp) |
+| ![A player in front of a pink block of flats with four floors, balconies and washing on the rails](docs/screenshots/flats.webp) | ![The view from a flat roof over the island, with the Ferris wheel, the old fort and the lighthouse](docs/screenshots/roof.webp) |
 | **Practise in the training ground** | **Watch the monsoon close in** |
 | ![Aiming at a moving target on the training ground](docs/screenshots/training.webp) | ![The island map with its named places and the safe circle](docs/screenshots/map.webp) |
 
@@ -39,7 +39,7 @@ The app needs no laptop. **Play on this phone** runs the match on the phone itse
 
 | Host from your phone | Play with touch controls |
 | --- | --- |
-| ![The lobby on a phone, with team and bot options and a code for friends to scan](docs/screenshots/phone-lobby.webp) | ![Sprinting on the training ground, with the on-screen stick and buttons](docs/screenshots/phone-controls.webp) |
+| ![The lobby on a phone, with team and bot options and a code for friends to scan](docs/screenshots/phone-lobby.webp) | ![Running towards a house in a match, with the on-screen stick and buttons](docs/screenshots/phone-controls.webp) |
 
 `android/tapu.keystore` and `android/keystore.pass` sign the app. Keep a private copy: without them an installed app cannot be updated.
 
