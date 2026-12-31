@@ -269,7 +269,7 @@ const mark = (cls, life) => { const n = el('div', cls); $('#marks').append(n); s
 const screen2 = (x, y, z) => { tmp.set(x, y, z).project(camera); return tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 ? [(tmp.x + 1) / 2 * innerWidth, (1 - tmp.y) / 2 * innerHeight] : null; };
 function popup(n, head, x, y, z) { const p = screen2(x, y + .3, z); if (!p) return; const d = mark('dmg' + (head ? ' head' : ''), .7); d.textContent = n; d.style.left = p[0] + (Math.random() - .5) * 30 + 'px'; d.style.top = p[1] + 'px'; }
 let bt; function banner(t, s) { const b = $('#banner'); b.textContent = t; b.style.opacity = 1; clearTimeout(bt); bt = setTimeout(() => { b.style.opacity = 0; }, s * 1000); }
-const text = (n, t) => { if (n._t !== t) { n._t = t; n.textContent = t; } }, time = s => `${s / 60 | 0}:${String(Math.ceil(s) % 60).padStart(2, '0')}`;
+const text = (n, t) => { if (n._t !== t) { n._t = t; n.textContent = t; } }, time = s => { const c = Math.ceil(s); return `${c / 60 | 0}:${String(c % 60).padStart(2, '0')}`; };
 
 let hudT = 0, idle = 0; const pos = { x: 0, y: 0, z: 0 };
 function frame(ms) {

@@ -1,6 +1,6 @@
 {
   "name": "tapu",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Offline LAN battle royale: one machine hosts, everyone on the same Wi-Fi joins from a browser",
   "type": "module",
